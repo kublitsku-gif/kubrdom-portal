@@ -3509,7 +3509,7 @@ function bindLogin(){
         currentUser=users.find(function(x){return x.id===j.user.id;})||j.user;
         _lastSavedJson=JSON.stringify(serializeState());
         _hydrated=true; empPhoneError=""; loginPinFor=null;
-        _startLoops(); _setInitialTab(); render();
+        _startLoops(); _setInitialTab(); applyDeepLink(); render();
       }catch(e){ empPhoneError="Нет связи с сервером. Проверьте интернет или включите VPN."; render(); }
     };
     el.onclick=go;
@@ -6493,6 +6493,7 @@ ${(()=>{
   const _mb="padding:8px 12px;background:#fff;border:1px solid #d0dae8;border-radius:9px;cursor:pointer;font-size:12px;font-weight:700;color:#5a7a9a;white-space:nowrap";
   return `<div data-obj-sticky style="position:sticky;top:var(--stagetop,110px);z-index:6;margin:-4px 0 8px;padding:6px 8px 0;background:#f4f7fbf2;border:1px solid #e3e9f0;border-radius:10px;overflow:hidden">
     <div style="display:flex;align-items:center;gap:7px">
+      ${!isViewingAs()?`<a href="/house?id=${encodeURIComponent(obj.id)}" style="${_mb};text-decoration:none" title="Новое рабочее место объекта">Рабочее место</a>`:""}
       <button data-a="close-obj" title="К списку объектов" style="${_ib};font-size:14px;color:#5a7a9a">←</button>
       <span style="font-size:15px;flex-shrink:0">${obj.icon}</span>
       <span style="flex:1;min-width:0;font-size:13px;font-weight:800;color:#0d1b2e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(obj.name)}</span>
@@ -27765,7 +27766,7 @@ function bind(){
       const allOn=ids.every(function(id){ return isOrdered(supplyFindMat(id)); });
       const day=new Date(Date.now()+3*3600*1000).toISOString().slice(0,10);
       supplyPatchMats(ids,function(m){
-        if(allOn){ delete m.ordAt; delete m.eta; }
+        if(allOn){ delete m.ordAt; delete m.orderedQty; delete m.eta; }
         else if(!m.ordAt) m.ordAt=day;
         return m;
       });
@@ -33245,6 +33246,10 @@ function applyDeepLink(){
     history.replaceState(null,"",location.pathname+(rest?"?"+rest:""));
     if(q.obj&&objects.some(function(o){return o.id===q.obj;})){ tab="assign"; openObject=q.obj; }
     else if(q.tab) tab=q.tab;
+    if(q.house && !isViewingAs() && objects.some(o=>o.id===q.house)){
+      location.replace("/house?id="+encodeURIComponent(q.house)); return;
+    }
+    if(q.contract && contractDocs.some(c=>c.id===q.contract)){ tab="contracts"; ctSubTab="list"; contractView=q.contract; }
     if(q.chat){ tab="crm"; crmView="chat"; crmChatKey=q.chat; }
     if(q.client){ tab="crm"; crmView="client"; crmOpenId=q.client; }
     if(q.view&&["works","money","receive"].indexOf(q.view)>=0) objWorkView=q.view;

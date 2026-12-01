@@ -35,6 +35,7 @@ import { catalogFetch } from "./catalog.js";
 import { accessFor, permissionsFor, routeAllowed } from "./access.js";
 import { STATE_SECTIONS, emptySection, validateStateItems, MAX_STATE_BYTES } from "./state-schema.js";
 import { hashPin, checkPin, protectCredentials, credentialVersion } from "./credentials.js";
+import { houseWorkspace } from "./house-workspace.js";
 import { commitState } from "./state-store.js";
 import { handleCardDav, DAV_ROOT } from "./carddav.js";
 import { contactCards } from "./crm-contacts.js";
@@ -2625,6 +2626,9 @@ export default {
     }
 
     if(!routeAllowed(auth,url.pathname)) return json({success:false,error:"Нет доступа к этой операции"},403);
+
+    const housePath = url.pathname.match(/^\/api\/house\/([A-Za-z0-9_-]+)$/);
+    if(housePath) return houseWorkspace(env,request,auth,housePath[1],ctx);
 
     // Приёмка этапа клиентом: пишет сервер, потому что снимок клиенту недоступен на запись.
     if (url.pathname === "/api/client/accept-stage" && request.method === "POST") {

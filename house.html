@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d2a24">
+<link rel="icon" href="/kubrdom-icon-192.png">
+<title>КубрДом — рабочее место объекта</title>
+
+</head>
+<body>
+<section id="gate" class="panel workspace-gate" role="status">Загружаем объект…</section>
+<div id="workspace" hidden>
+<a class="skip" href="#main">К содержанию</a>
+<aside class="rail">
+  <a class="brand" href="#today" aria-label="КубрДом, сегодня"><img src="/kubrdom-icon-192.png" alt=""><strong>КубрДом</strong></a>
+  <div class="rail-context"><span>Рабочий объект</span><strong>Объект</strong></div>
+  <nav id="rail-nav" aria-label="Разделы объекта"></nav>
+  <div class="rail-end"><span class="pilot-dot"></span> <a href="/admin">Портал КубрДом</a></div>
+</aside>
+<div class="shell">
+  <header class="top"><div class="top-inner"><div class="crumb"><span class="account">Объекты</span><span class="crumb-divider">/</span><strong>Объект</strong></div>
+  <div class="top-actions"><span class="snapshot">Загрузка…</span><button class="button small desktop-voice" type="button" data-assistant data-mic-start> <span data-icon="mic"></span> Сказать</button></div></div></header>
+  <main id="main" tabindex="-1"></main>
+</div>
+<nav id="mobile-nav" class="mobile-nav" aria-label="Основные разделы"></nav>
+<dialog id="assistant-dialog" class="assistant-dialog"><div class="dialog-top"><strong>Голосовой помощник</strong><button class="icon-button" data-close type="button" aria-label="Закрыть помощника" data-icon="close"></button></div><div id="mobile-assistant"></div></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+</div>
+<script type="module" src="/src/house.js"></script>
+</body>
+</html>
