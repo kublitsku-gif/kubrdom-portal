@@ -4,22 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1d2a24">
-<link rel="icon" href="/kubrdom-icon-192.png">
+<link rel="icon" type="image/png" href="/kubrdom-favicon-32.png">
+<link rel="apple-touch-icon" href="/kubrdom-icon-180.png">
 <title>КубрДом — рабочее место объекта</title>
 
 </head>
 <body>
-<section id="gate" class="panel workspace-gate" role="status">Загружаем объект…</section>
+<section id="gate" class="panel workspace-gate" role="status"><img class="house-logo" src="/kubrdom-logo.png" width="80" height="80" alt="КубрДом"><div id="gate-message">Загружаем объект…</div></section>
 <div id="workspace" hidden>
 <a class="skip" href="#main">К содержанию</a>
 <aside class="rail">
-  <a class="brand" href="#today" aria-label="КубрДом, сегодня"><img src="/kubrdom-icon-192.png" alt=""><strong>КубрДом</strong></a>
+  <a class="brand" href="#today" aria-label="КубрДом, сегодня"><img class="house-logo" src="/kubrdom-logo.png" width="88" height="88" alt=""></a>
   <div class="rail-context"><span>Рабочий объект</span><strong>Объект</strong></div>
   <nav id="rail-nav" aria-label="Разделы объекта"></nav>
   <div class="rail-end"><span class="pilot-dot"></span> <a href="/admin">Портал КубрДом</a></div>
 </aside>
 <div class="shell">
-  <header class="top"><div class="top-inner"><div class="crumb"><span class="account">Объекты</span><span class="crumb-divider">/</span><strong>Объект</strong></div>
+  <header class="top"><div class="top-inner"><div class="crumb"><a class="mobile-brand" href="#today" aria-label="КубрДом, сегодня"><img class="house-logo" src="/kubrdom-logo.png" width="44" height="44" alt=""></a><span class="account">Объекты</span><span class="crumb-divider">/</span><strong>Объект</strong></div>
   <div class="top-actions"><span class="snapshot">Загрузка…</span><button class="button small desktop-voice" type="button" data-assistant data-mic-start> <span data-icon="mic"></span> Сказать</button></div></div></header>
   <main id="main" tabindex="-1"></main>
 </div>

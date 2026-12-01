@@ -1392,7 +1392,7 @@ function clearScreen(message) {
   workspace.hidden = true;
   gate.hidden = false;
   const go = new URLSearchParams({ house: houseId }).toString();
-  gate.innerHTML =
+  doc.getElementById('gate-message').innerHTML =
     '<h2>Рабочее место объекта</h2><p>' +
     escape(message) +
     '</p>' +

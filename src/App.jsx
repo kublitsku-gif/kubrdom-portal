@@ -179,10 +179,7 @@ function LoginScreen({ onLogin }) {
 
         {/* Заголовок */}
         <div style={{ textAlign: "center", marginBottom: 36 }}>
-          <div style={{ fontSize: 56, marginBottom: 10 }}>🏗️</div>
-          <div style={{ fontSize: 40, fontWeight: 900, color: "#0d1b2e", letterSpacing: -0.5, lineHeight: 1 }}>
-            КубрДом
-          </div>
+          <img src="/kubrdom-logo.png" alt="КубрДом" width="96" height="96" style={{ borderRadius: 12 }} />
           <div style={{ fontSize: 16, fontWeight: 600, color: "#3a5a7a", marginTop: 8 }}>
             Производственный портал
           </div>

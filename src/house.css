@@ -95,22 +95,21 @@ button:focus:not(:focus-visible) {
   z-index: 3;
 }
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  text-decoration: none;
+  align-self: flex-start;
   margin: 0 7px;
-  font-size: 23px;
-  letter-spacing: -0.7px;
 }
-.brand img {
-  width: 39px;
-  height: 39px;
+.house-logo {
+  display: block;
   border-radius: 9px;
-  object-fit: cover;
+}
+.mobile-brand {
+  display: none;
+}
+.workspace-gate .house-logo {
+  margin-bottom: 16px;
 }
 .rail-context {
-  margin: 38px 7px 20px;
+  margin: 24px 7px 20px;
   padding: 0 0 15px;
   border-bottom: 1px solid #45544b;
   display: grid;
@@ -887,13 +886,11 @@ h3 {
     margin-right: 4px;
   }
   .brand {
-    font-size: 19px;
     margin-left: 3px;
-    gap: 7px;
   }
   .brand img {
-    width: 33px;
-    height: 33px;
+    width: 72px;
+    height: 72px;
   }
   .nav-item {
     font-size: 14px;
@@ -923,11 +920,22 @@ h3 {
     margin-left: 0;
   }
   .top-inner {
-    height: 51px;
+    min-height: 56px;
+    height: auto;
+    gap: 9px;
     padding: 0 13px;
   }
   .crumb {
     font-size: 15px;
+    gap: 8px;
+    min-width: 0;
+  }
+  .crumb strong {
+    overflow-wrap: anywhere;
+  }
+  .mobile-brand {
+    display: block;
+    flex: none;
   }
   .snapshot {
     font-size: 12px;

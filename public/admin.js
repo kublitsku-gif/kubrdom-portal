@@ -280,7 +280,7 @@ function showLogin(message){
     app.innerHTML =
       '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,sans-serif">'
       + '<div style="background:#fff;border-radius:16px;padding:32px;box-shadow:0 8px 30px rgba(0,0,0,.12);width:300px;text-align:center">'
-      +   '<div style="font-size:40px">🔒</div>'
+      +   '<img src="/kubrdom-logo.png" alt="" width="72" height="72" style="border-radius:10px">'
       +   '<h2 style="margin:10px 0 2px;font-size:18px;color:#243">КубрДом · вход</h2>'
       +   '<div style="font-size:13px;color:#e23;min-height:18px;margin-bottom:10px">' + (message || "") + '</div>'
       +   '<input id="login-pw" type="password" placeholder="Пароль" '
@@ -3322,8 +3322,7 @@ function loginPage(){
     return '<div style="min-height:100vh;background:linear-gradient(160deg,#f0f4f8 0%,#e8eef5 100%);display:flex;align-items:center;justify-content:center;padding:20px">'+
       '<div style="width:100%;max-width:360px">'+
         '<div style="text-align:center;margin-bottom:28px">'+
-          '<div style="width:70px;height:70px;border-radius:20px;background:linear-gradient(135deg,#2980b9,#1a5276);display:flex;align-items:center;justify-content:center;font-size:36px;margin:0 auto 12px;box-shadow:0 8px 24px rgba(41,128,185,0.3)">🏗️</div>'+
-          '<div style="font-size:26px;font-weight:800;color:#0d1b2e;letter-spacing:0.5px">КубрДом</div>'+
+          '<img src="/kubrdom-logo.png" alt="КубрДом" width="96" height="96" style="display:block;border-radius:12px;margin:0 auto 12px">'+
           '<div style="font-size:12px;color:#7a9aaa;margin-top:4px;letter-spacing:1.5px;font-weight:600">ПОРТАЛ УПРАВЛЕНИЯ</div>'+
         '</div>'+
         inner+
@@ -4076,7 +4075,7 @@ function clientPortal(){
   if(!c){ clientAuthContract=null; return loginPage(); }
   let html='<div style="max-width:480px;margin:0 auto;min-height:100vh;background:#f6f8fa;padding-bottom:40px;box-sizing:border-box">';
   html+='<div style="background:#fff;border-bottom:1px solid #eef2f7;padding:12px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:50">'+
-    '<div style="width:34px;height:34px;border-radius:9px;background:#27ae60;display:flex;align-items:center;justify-content:center;font-size:17px">🤝</div>'+
+    '<img src="/kubrdom-logo.png" alt="КубрДом" width="38" height="38" style="border-radius:7px;flex:none">'+
     '<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;color:#0d1b2e">'+esc(c.client||"Клиент")+'</div><div style="font-size:10px;color:#7a9aaa">'+esc(c.name)+'</div></div>'+
     '<button data-a="client-logout" style="padding:5px 10px;background:#f0f4f8;border:1px solid #d0dae8;border-radius:7px;cursor:pointer;font-size:11px;color:#7a9aaa">Выйти</button>'+
   '</div>';
@@ -5059,9 +5058,9 @@ function page(){
   const SC={"Озон":"#005bff","Белка":"#d68910","pechki.su":"#c0392b","Егорьевск":"#8e44ad","Лемана":"#e30613","Авито":"#00aaff","Нижний Новгород":"#27ae60"};
   return`<div style="max-width:480px;margin:0 auto;min-height:100vh;background:#f6f8fa;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px));box-sizing:border-box">
 <div id="hdr-user" style="background:${isViewingAs()?"#fff3e0":"#fff"};border-bottom:${isViewingAs()?"2px solid #e67e22":"1px solid #eef2f7"};padding:10px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:50">
-  <div style="width:32px;height:32px;border-radius:8px;background:${currentUser.c};display:flex;align-items:center;justify-content:center;font-size:16px">${currentUser.av}</div>
+  <img src="/kubrdom-logo.png" alt="КубрДом" width="38" height="38" style="border-radius:7px;flex:none">
   <div style="flex:1;min-width:0">
-    <div style="font-size:13px;font-weight:700;color:#0d1b2e">${esc(currentUser.name)}</div>
+    <div style="font-size:13px;font-weight:700;color:#0d1b2e"><span aria-hidden="true">${esc(currentUser.av)}</span> ${esc(currentUser.name)}</div>
     ${isViewingAs()
       ? `<div style="font-size:10px;color:#b9762a;font-weight:700">👁 вы — ${esc(viewAsReal.name)} · всё пишется на него</div>`
       : `<div style="font-size:10px;color:#7a9aaa">${userRolesShort(currentUser)}</div>`}
