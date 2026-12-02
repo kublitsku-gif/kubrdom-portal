@@ -4552,6 +4552,7 @@ const BOTTOM_NAV=[
 const BOTTOM_MAX=5;
 let moreOpen=false;         // раскрыта шторка «Ещё»
 let moreEdit=false;         // в шторке включён режим распределения
+const HOUSE_PILOT_ID="xmue8ejnib6pxo";
 // null = человек ещё ничего не выбирал (тогда действует умолчание), [] = выбрал пусто.
 // Без этого различия «убрать всё вниз» молча возвращало бы умолчание.
 function bottomTabsRead(){
@@ -5021,6 +5022,7 @@ function page(){
   // /crm — приложение только с CRM: без ленты вкладок, со своей нижней панелью.
   const crmApp=isCrmApp(), crmAppOk=crmApp&&_accessible.has("crm");
   if(crmAppOk) tab="crm";
+  const housePilot=isAdmin&&!crmApp&&!isViewingAs()&&objects.some(o=>o.id===HOUSE_PILOT_ID);
   // Нижний бар — ВСЕМ, а не только админу: у сотрудника с пятью ролями вкладок восемь,
   // и нужный раздел уезжает за край карусели. Три слота человек выбирает сам, четвёртый —
   // «Ещё» с сеткой всех разделов, чтобы недоступного не осталось вовсе.
@@ -5088,7 +5090,9 @@ ${showPinChange?`<div style="background:#fff;border-bottom:1px solid #eef2f7;pad
   </div>
 </div>`:""}
 ${(!crmApp&&topTabsVisible())?`<div id="hdr-tabs" style="background:linear-gradient(180deg,#fff 0%,#f8fafc 100%);border-bottom:1px solid #dde6f0;padding:8px 0;position:sticky;top:53px;z-index:49;box-shadow:0 2px 4px rgba(0,0,0,0.04)">
-  <div style="display:flex;overflow-x:auto;padding:0 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;gap:6px" id="tabs-scroll">
+  <div style="display:flex;align-items:stretch;gap:6px;padding:0 10px">
+  ${housePilot?`<a id="house-pilot-link" href="/house?id=${HOUSE_PILOT_ID}#supply" title="Пилот · снабжение объекта «Дом Охотхозяйство»" style="display:flex;align-items:center;flex-shrink:0;padding:8px 12px;border:1px solid #b9dfcd;border-radius:10px;background:#eaf6ef;color:#18573b;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap">Пилот</a>`:""}
+  <div style="position:relative;display:flex;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;gap:6px" id="tabs-scroll">
   ${TABS.filter(function(t){return _bottomPicked.indexOf(t[0])<0;}).map(([k,n],i)=>{
     const active=tab===k;
     // Бейдж считает ТОЛЬКО адресованное мне и незакрытое: если он горит всегда,
@@ -5103,6 +5107,7 @@ ${(!crmApp&&topTabsVisible())?`<div id="hdr-tabs" style="background:linear-gradi
   <!-- «Ещё» — последняя кнопка ленты, а не пункт нижней панели: панель занята
        разделами, и место настройки должно быть там же, где сами вкладки. -->
   <button data-a="more-open" style="flex-shrink:0;padding:9px 14px;border:1.5px dashed ${moreOpen?"#2980b9":"#c8d4e0"};border-radius:10px;background:${moreOpen?"#2980b9":"transparent"};cursor:pointer;font-size:12.5px;font-weight:700;color:${moreOpen?"#fff":"#7a9aaa"};white-space:nowrap">☰ Ещё</button>
+  </div>
   </div>
   ${TABS.length-_bottomPicked.length>4?`<div style="font-size:9px;color:#9aabbf;text-align:center;margin-top:4px;letter-spacing:0.5px">← смахни для других вкладок →</div>`:""}
 </div>`:""}
@@ -26849,9 +26854,9 @@ function tCRMInstruction(){
 // бывает подпись «смахни») — меряем по факту и кладём в CSS-переменную --stagetop.
 function updateStageStickyTop(){
   try{
-    const ts=document.getElementById("tabs-scroll");
-    if(!ts||!ts.parentElement)return;
-    const top=53+ts.parentElement.offsetHeight;   // 53px — высота шапки пользователя (sticky top:0)
+    const header=document.getElementById("hdr-tabs");
+    if(!header)return;
+    const top=53+header.offsetHeight;   // 53px — высота шапки пользователя (sticky top:0)
     document.documentElement.style.setProperty("--stagetop",top+"px");
   }catch(e){}
 }

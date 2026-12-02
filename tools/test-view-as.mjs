@@ -97,6 +97,17 @@ t.section('Возврат')
   t.ok('лишний вызов ничего не ломает', (p.run('exitViewAs();'), who(p)) === 'a1')
 }
 
+t.section('Вход в пилот рабочего места')
+{
+  const p = panel()
+  const link = /id="house-pilot-link" href="\/house\?id=xmue8ejnib6pxo#supply"/
+  t.ok('без пилотного объекта ссылки нет', !link.test(p.run('page()')))
+  p.run('objects.push({id:"xmue8ejnib6pxo",name:"Дом Охотхозяйство",stages:[]});')
+  t.ok('админ может открыть снабжение пилотного объекта', link.test(p.run('page()')))
+  p.run('enterViewAs("u1");')
+  t.ok('экран сотрудника не даёт перейти из режима просмотра', !link.test(p.run('page()')))
+}
+
 t.section('Чужой «смените PIN» админа не запирает')
 {
   const p = panel()
