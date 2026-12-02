@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
 import worker from '../src/worker.js';
 import {sqliteDB} from './harness/sqlite-db.js';
 const s=sqliteDB({users:[{id:'admin',roles:['admin'],pin:'864219'},{id:'u',name:'Test',roles:['brigadier'],objs:['own'],phone:'+79991112233',pin:'472819'}],rolePermissions:{brigadier:['assign','finance']},objects:[{id:'own',name:'Own',stages:[]},{id:'foreign',name:'Hidden',stages:[]}],contractDocs:[],finTxns:[{id:'my-pay',userId:'u',amount:20},{id:'other-pay',userId:'admin',amount:100}]});
@@ -10,6 +11,21 @@ assert.ok(s.get('users').data.find(x=>x.id==='u').pinHash);assert.equal(s.get('u
 r=await call('state/admin_panel',null,token);
 assert.deepEqual(r.items.find(x=>x.work_id==='objects').data.map(x=>x.id),['own']);
 assert.deepEqual(r.items.find(x=>x.work_id==='finTxns').data.map(x=>x.id),['my-pay']);
+async function snapshotPart(part, tag = '', session = token) {
+  const url = new URL('https://test.invalid/api/state/admin_panel');
+  url.searchParams.set('snapshotPart', part);
+  if (tag) url.searchParams.set('snapshotTag', tag);
+  return worker.fetch(new Request(url, { headers: { 'X-Admin-Token': session } }), env, { waitUntil(p) { jobs.push(p); } });
+}
+assert.equal((await snapshotPart(0, '', '')).status, 401);
+const part = await snapshotPart(0);
+assert.equal(part.status, 200);
+assert.equal(part.headers.get('Cache-Control'), 'private, no-store');
+const packed = Buffer.from(await part.arrayBuffer());
+assert.equal(packed.length, Number(part.headers.get('X-Snapshot-Size')));
+const chunked = JSON.parse(gunzipSync(packed));
+assert.deepEqual(chunked.items, r.items, 'chunked response uses the same scope projection');
+assert.equal((await snapshotPart(1, 'a'.repeat(64))).status, 412);
 const obj=r.items.find(x=>x.work_id==='objects');obj.data[0].name='Updated';
 r=await call('state/admin_panel',{items:[{work_id:'objects',data:obj.data}],baseVersions:{objects:obj.updated_at}},token);
 assert.equal(r.status,200,JSON.stringify(r));assert.equal(s.get('objects').data.find(x=>x.id==='foreign').name,'Hidden');
@@ -19,6 +35,7 @@ r=await call('state/admin_panel',{items:[{work_id:'objects',data:[]}],force:true
 r=await call('voice-call',{phone:'000'},token);assert.equal(r.status,403,'no external call attempted');
 r=await call('change-pin',{oldPin:'472819',newPin:'539127'},token);assert.equal(r.status,200,JSON.stringify(r));const nextToken=r.token;
 assert.equal((await call('state/admin_panel',null,token)).status,401,'old session revoked on PIN change');
+assert.equal((await snapshotPart(0)).status,401,'parts also require a current session');
 assert.equal((await call('state/admin_panel',null,nextToken)).status,200);
 s.set('rolePermissions',{brigadier:[]});
 r=await call('state/admin_panel',{items:[{work_id:'objects',data:obj.data}],baseVersions:{objects:s.get('objects').at}},nextToken);

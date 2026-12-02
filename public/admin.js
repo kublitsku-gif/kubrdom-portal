@@ -4,6 +4,7 @@ import { createPanelSync } from "../src/panel-sync.js";
 import { assignedObjects, permissionsFor, DEFAULT_PERMISSIONS } from "../src/access.js";
 import { changedSections, mergeSnapshots, mergeValue, equalJSON, isIdArray } from "../src/sync-state.js";
 import { createSnapshotCache } from "../src/snapshot-cache.js";
+import { fetchStateSnapshot } from "../src/snapshot-transfer.js";
 // Полифиллы для старых Safari (macOS/iOS): Array.flat/flatMap появились только в Safari 12.
 // Объявляем non-enumerable (как нативные), чтобы не влиять на for...in. Синтаксис ES5 — парсится везде.
 if(!Array.prototype.flat){Object.defineProperty(Array.prototype,"flat",{configurable:true,writable:true,value:function(depth){var d=depth===undefined?1:Number(depth)||0;return d<1?Array.prototype.slice.call(this):Array.prototype.reduce.call(this,function(acc,val){return acc.concat(Array.isArray(val)&&d>1?val.flat(d-1):[val]);},[]);}});}
@@ -434,15 +435,15 @@ function fetchT(url, opts, ms){
 }
 
 async function apiLoad(){
-  let r;
+  let snapshot;
   try {
-    r = await fetchT(API_BASE + "/api/state/" + encodeURIComponent(STORAGE_KEY), { headers: authHeaders() }, 9000);
+    snapshot = await fetchStateSnapshot(API_BASE + "/api/state/" + encodeURIComponent(STORAGE_KEY), authHeaders());
   } catch {
     return readCache();                       // офлайн/сеть/таймаут — отдаём кэш
   }
-  if (r.status === 401) { const e = new Error("unauthorized"); e.unauthorized = true; throw e; }
-  if (!r.ok) throw new Error("HTTP " + r.status);
-  const data = await r.json();
+  if (snapshot.status === 401) { const e = new Error("unauthorized"); e.unauthorized = true; throw e; }
+  if (snapshot.status < 200 || snapshot.status >= 300) throw new Error("HTTP " + snapshot.status);
+  const data = snapshot.data;
   if (data && Array.isArray(data.items)) { updateServerCounts(data.items); _writableSections=Array.isArray(data.writable)?data.writable:null; return data.items; }
   return null;
 }

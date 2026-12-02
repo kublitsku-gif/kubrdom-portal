@@ -37,6 +37,7 @@ import { STATE_SECTIONS, emptySection, validateStateItems, MAX_STATE_BYTES } fro
 import { hashPin, checkPin, protectCredentials, credentialVersion } from "./credentials.js";
 import { houseWorkspace } from "./house-workspace.js";
 import { commitState } from "./state-store.js";
+import { snapshotPartResponse } from "./snapshot-transfer.js";
 import { handleCardDav, DAV_ROOT } from "./carddav.js";
 import { contactCards } from "./crm-contacts.js";
 import { transcribeVoice } from "./stt.js";
@@ -528,15 +529,18 @@ async function readStateItems(env, storageKey, auth) {
 }
 
 // GET /api/state/:storageKey — с фильтрацией по правам (auth), см. readStateItems.
-async function getState(env, storageKey, auth) {
+async function getState(env, storageKey, auth, query) {
   // Клиент видит ТОЛЬКО срез своего договора (объект/платежи/планировки), больше ничего.
+  let data;
   if (auth && auth.client) {
     const slice = await buildClientSlice(env, auth.cid);
-    return json({ success: true, storage_key: storageKey, items: slice || [] });
+    data = { success: true, storage_key: storageKey, items: slice || [] };
+  } else {
+    const items=await readStateItems(env,storageKey,auth);
+    const state=Object.fromEntries(items.map(x=>[x.work_id,x.data]));
+    data = {success:true,storage_key:storageKey,items,writable:accessFor(auth,state).writable};
   }
-  const items=await readStateItems(env,storageKey,auth);
-  const state=Object.fromEntries(items.map(x=>[x.work_id,x.data]));
-  return json({success:true,storage_key:storageKey,items,writable:accessFor(auth,state).writable});
+  return query.has('snapshotPart') ? snapshotPartResponse(data, query, CORS_HEADERS) : json(data);
 }
 
 // GET /api/state/:storageKey/version — только версия снимка, без данных.
@@ -2873,7 +2877,7 @@ export default {
     const storageKey = decodeURIComponent(match[1]);
 
     try {
-      if (request.method === "GET")  return await getState(env, storageKey, auth);
+      if (request.method === "GET")  return await getState(env, storageKey, auth, url.searchParams);
       if (request.method === "POST") return await postState(env, storageKey, request, auth, ctx);
       return json({ success: false, error: "Method not allowed" }, 405);
     } catch (err) {
