@@ -2627,8 +2627,8 @@ export default {
 
     if(!routeAllowed(auth,url.pathname)) return json({success:false,error:"Нет доступа к этой операции"},403);
 
-    const housePath = url.pathname.match(/^\/api\/house\/([A-Za-z0-9_-]+)$/);
-    if(housePath) return houseWorkspace(env,request,auth,housePath[1],ctx);
+    const housePath = url.pathname.match(/^\/api\/house\/([A-Za-z0-9_-]+)(\/dispatch)?$/);
+    if(housePath) return houseWorkspace(env,request,auth,housePath[1],ctx,!!housePath[2]);
 
     // Приёмка этапа клиентом: пишет сервер, потому что снимок клиенту недоступен на запись.
     if (url.pathname === "/api/client/accept-stage" && request.method === "POST") {

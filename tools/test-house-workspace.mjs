@@ -10,6 +10,7 @@ const o = {
     {
       id: 's',
       n: 'Монтаж',
+      planEnd: '2000-01-01',
       works: [
         {
           id: 'w',
@@ -48,6 +49,12 @@ const s = sqliteDB({
     },
   ],
   crmClients: [{ id: 'client', name: 'Клиент' }],
+  issues: [
+    { id: 'personal', objId: 'h', text: 'Вопрос для сотрудника', toUid: 'f', by: 'a', status: 'new' },
+    { id: 'admin-only', objId: 'h', text: 'Вопрос администратору', to: 'admin', by: 'a', status: 'hold' },
+    { id: 'closed', objId: 'h', text: 'Решённый вопрос', by: 'f', status: 'done' },
+    { id: 'other-question', objId: 'other', text: 'Вопрос другого объекта', toUid: 'f', by: 'a', status: 'new' },
+  ],
 });
 const tasks = [];
 const env = { DB: s.db, ADMIN_TOKEN: 'test-only' };
@@ -73,8 +80,17 @@ const post = (action, body = {}, token) =>
   call('house/h', { action, requestId: crypto.randomUUID(), ...body }, token);
 try {
   assert.equal((await call('house/h', null, '')).status, 401);
+  assert.equal((await call('house/h/dispatch', null, '')).status, 401);
+  assert.equal((await call('house/h/dispatch', { action: 'work' })).status, 405);
+  const board = await call('house/h/dispatch');
+  assert.equal(board.status, 200);
+  assert.deepEqual(board.dispatch.objects[0].supply, { need: 1, waiting: 1 });
+  assert.equal(board.dispatch.deadlineAlerts[0].state, 'overdue');
+  assert.deepEqual(board.dispatch.questions.map((row) => row.id), ['personal', 'admin-only', 'other-question']);
   let r = await read();
   assert.equal(r.status, 200);
+  assert.equal(r.project.stages[0].schedule.state, 'overdue');
+  assert.equal(r.project.related.issues, 2);
   assert.deepEqual(
     r.project.items.map((m) => [m.id, m.want, m.bought]),
     [
@@ -159,11 +175,16 @@ try {
   );
   assert.ok(login.token);
   assert.equal((await call('house/other', null, login.token)).status, 404);
+  assert.equal((await call('house/other/dispatch', null, login.token)).status, 404);
+  const staffBoard = await call('house/h/dispatch', null, login.token);
+  assert.deepEqual(staffBoard.dispatch.objects.map((obj) => obj.id), ['h']);
+  assert.deepEqual(staffBoard.dispatch.questions.map((issue) => issue.id), ['personal']);
   assert.equal(
     (await post('buy', { id: 'm', amount: 1 }, login.token)).status,
     403,
   );
   const field = await call('house/h', null, login.token);
+  assert.equal(field.project.related.issues, 1);
   assert.equal(field.project.related.contracts[0].files.length, 0);
   assert.equal(
     (await post('undo', { seq: original.seq }, login.token)).status,

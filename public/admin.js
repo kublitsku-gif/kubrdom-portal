@@ -33251,7 +33251,11 @@ function applyDeepLink(){
     if(q.obj&&objects.some(function(o){return o.id===q.obj;})){ tab="assign"; openObject=q.obj; }
     else if(q.tab) tab=q.tab;
     if(q.house && !isViewingAs() && objects.some(o=>o.id===q.house)){
-      location.replace("/house?id="+encodeURIComponent(q.house)); return;
+      const params=new URLSearchParams({id:q.house});
+      const page=["today","supply","works","assistant","dispatch","project","docs","journal"].includes(q.houseView)?q.houseView:"";
+      if(page==="supply"&&["need","waiting","accepted","ordered","all"].includes(q.houseFilter))params.set("filter",q.houseFilter);
+      if(page==="works"&&q.houseStage&&/^\d+$/.test(q.houseStage))params.set("stage",q.houseStage);
+      location.replace("/house?"+params.toString()+(page?"#"+page:"")); return;
     }
     if(q.contract && contractDocs.some(c=>c.id===q.contract)){ tab="contracts"; ctSubTab="list"; contractView=q.contract; }
     if(q.chat){ tab="crm"; crmView="chat"; crmChatKey=q.chat; }

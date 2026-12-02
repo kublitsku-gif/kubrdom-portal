@@ -7,6 +7,7 @@ const paths = {
   supply:
     '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10M7.5 5l9 4"/>',
   works: '<path d="M4 20h16M6 17v-4m6 4V8m6 9V4"/>',
+  dispatch: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18m-12 0v11m4-7h5m-5 3h5"/>',
   project: '<path d="M4 4h16v16H4zM4 12h7m0-8v5m0 5v6m4-8h5"/>',
   docs: '<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',
   journal: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -28,8 +29,8 @@ let project;
 let works = [];
 let workById = new Map();
 let originalItems = new Map();
-const houseId =
-  new URLSearchParams(location.search).get('id') || 'xmue8ejnib6pxo';
+const queryParams = new URLSearchParams(location.search);
+const houseId = queryParams.get('id') || 'xmue8ejnib6pxo';
 const endpoint = '/api/house/' + encodeURIComponent(houseId);
 let version = '';
 let reading = false;
@@ -42,7 +43,9 @@ const workspace = document.getElementById('workspace');
 const labels = {
   today: 'Сегодня',
   supply: 'Снабжение',
-  works: 'Работы',
+  works: 'Производство',
+  assistant: 'Помощник',
+  dispatch: 'Диспетчерская',
   project: 'Проект',
   docs: 'Договор',
   journal: 'Журнал',
@@ -93,7 +96,8 @@ const normalize = (text) =>
 const delta = (a, b) => Math.max(0, round(a - b));
 let state = { works: {}, events: [], speak: false };
 let screen = pageFromHash();
-let listFilter = 'need';
+const initialFilter = queryParams.get('filter');
+let listFilter = Object.hasOwn(filters, initialFilter) ? initialFilter : 'need';
 let stageFilter = '';
 let storeFilter = '';
 let term = '';
@@ -101,6 +105,10 @@ let grouping = 'stage';
 let maxRows = 28;
 let openStages = new Set([0]);
 let workFilter = '';
+const initialStage = queryParams.get('stage') || '';
+let workStage = /^\d+$/.test(initialStage) ? initialStage : '';
+let selectedMaterial = '';
+let dispatcher = {};
 let reply = null;
 let draft = '';
 let voiceStatus = '';
@@ -141,27 +149,28 @@ function viewPage(view) {
   window.scrollTo({ top: 0, behavior: 'instant' });
   main.focus({ preventScroll: true });
 }
-function goStock(filter) {
+function goStock(filter, stage = '') {
   listFilter = filter;
-  stageFilter = storeFilter = term = '';
+  stageFilter = stage;
+  storeFilter = term = selectedMaterial = '';
   maxRows = 28;
   viewPage('supply');
 }
-const navButton = (view, label) =>
-  '<button type="button" class="nav-item" data-view="' +
+const navButton = (view, label, extraClass = '') =>
+  '<button type="button" class="nav-item ' + extraClass + '" data-view="' +
   view +
   '"' +
   (screen === view ? ' aria-current="page"' : '') +
   '>' +
-  icon(view) +
+  icon(view === 'assistant' ? 'mic' : view) +
   escape(label || labels[view]) +
   '</button>';
-const head = (title, detail) =>
-  '<header class="section-header"><h1>' +
+const head = (title, detail, tools = '') =>
+  '<header class="section-header"><div><h1>' +
   title +
   '</h1><p class="quiet">' +
   detail +
-  '</p></header>';
+  '</p></div>' + tools + '</header>';
 const button = (label, attrs, primary = false, extraClass = '') =>
   '<button type="button" class="button' +
   (primary ? ' primary' : '') +
@@ -185,6 +194,8 @@ function render() {
     'today',
     'supply',
     'works',
+    'assistant',
+    'dispatch',
     'project',
     'docs',
     'journal',
@@ -194,20 +205,21 @@ function render() {
   doc.querySelector('#mobile-nav').innerHTML =
     navButton('today') +
     navButton('supply') +
-    '<button type="button" class="mobile-mic" data-assistant data-mic-start>' +
-    icon('mic') +
-    'Сказать</button>' +
-    navButton('works') +
-    navButton('project');
+    navButton('assistant', 'Сказать', 'mobile-mic') +
+    navButton('works', 'Работы') +
+    navButton('dispatch', 'Сводка');
   main.innerHTML = {
     today: todayPage,
     supply: supplyPage,
     works: worksPage,
+    assistant: assistantPage,
+    dispatch: dispatchPage,
     project: projectPage,
     docs: docsPage,
     journal: journalPage,
   }[screen]();
   renderAssistants();
+  if (screen === 'dispatch') loadDispatch();
 }
 
 function metric(label, value, detail, action, symbol) {
@@ -231,14 +243,55 @@ function largeNeeds(limit) {
     .sort((a, b) => remainingCost(b) - remainingCost(a))
     .slice(0, limit);
 }
+function shortDate(value) {
+  const date = /^\d{4}-(\d{2})-(\d{2})$/.exec(value || '');
+  return date ? date[2] + '.' + date[1] : '';
+}
+function scheduleLabel(schedule) {
+  if (!schedule) return '';
+  if (schedule.state === 'overdue') return 'Просрочен на ' + schedule.days + ' раб. дн.';
+  if (schedule.state === 'notStarted') return 'Этап не начат';
+  if (schedule.state === 'lateDone') return 'Завершён с опозданием';
+  if (schedule.fact?.allDone) return 'Завершён';
+  const due = shortDate(schedule.plan?.end || schedule.due);
+  return due ? 'План до ' + due : 'Срок не задан';
+}
+function workspaceLinks() {
+  return '<div class="workspace-links" aria-label="Документы и история объекта">' +
+    button('Проект', 'data-view="project"') +
+    button('Договор', 'data-view="docs"') +
+    button('Журнал', 'data-view="journal"') + '</div>';
+}
+function todayTasks(s, nextStage) {
+  const stage = project.stages[nextStage];
+  const work = stage?.works.find((row) => !row.done);
+  const row = (name, subtitle, action) =>
+    '<div class="today-task"><div><strong>' + escape(name) + '</strong><p class="sub">' +
+    escape(subtitle) + '</p></div>' + action + '</div>';
+  const tasks = [
+    work && row(work.name, stage.name + ' · ' + scheduleLabel(stage.schedule),
+      button('К этапу', 'data-work-stage="' + nextStage + '"')),
+    project.supplyVisible && s.waiting > 0 && row('Принять купленные материалы', 'Позиций ждёт приёмки · ' + s.waiting,
+      button('К приёмке', 'data-stock="waiting"')),
+    project.supplyVisible && s.left > 0 && row('Закупить оставшиеся материалы', 'Позиций к покупке · ' + s.left,
+      button('К закупке', 'data-stock="need"')),
+    project.related.issues > 0 && row('Разобрать открытые вопросы', 'Вопросов по объекту · ' + project.related.issues,
+      button('К вопросам', 'data-view="dispatch"')),
+  ].filter(Boolean).join('');
+  return '<section class="panel today-panel">' + titleBlock('На сегодня', '') +
+    (tasks || '<p class="empty">Пока нет открытых работ, закупок или вопросов по объекту.</p>') + '</section>';
+}
 function todayPage() {
   const s = summary();
   const top = largeNeeds(4);
+  const nextStage = project.stages.findIndex((stage) => stage.works.some((work) => !work.done));
   return (
     '<section class="welcome"><div class="welcome-copy"><h1>' +
     escape(project.name) +
-    '</h1><p>Рабочее место объекта</p>' +
-    button(icon('project') + ' План и 3D', 'data-view="project"') +
+    '</h1><p>' + (nextStage >= 0 ? 'Следующий по порядку этап · ' + escape(project.stages[nextStage].name) : 'Рабочее место объекта') + '</p>' +
+    (nextStage >= 0
+      ? button('Открыть этап', 'data-work-stage="' + nextStage + '"')
+      : button(icon('project') + ' План и 3D', 'data-view="project"')) +
     '</div><div class="welcome-picture"><span class="caption">Пример дома КубрДом</span></div></section>' +
     '<section class="metrics" aria-label="Сводка по объекту">' +
     metric(
@@ -266,7 +319,8 @@ function todayPage() {
     '<div class="mobile-launch"><div><strong>Работайте голосом</strong><div class="sub">«Что ещё купить?»</div></div>' +
     button(icon('mic') + ' Сказать', 'data-assistant data-mic-start', true) +
     '</div>' +
-    '<div class="desk"><div><section class="panel">' +
+    workspaceLinks() +
+    '<div class="desk"><div>' + todayTasks(s, nextStage) + '<section class="panel">' +
     titleBlock(
       'Крупные закупки',
       'Самые дорогие позиции по смете',
@@ -355,9 +409,11 @@ function stockRow(item, compact) {
         : '') +
       '</div>';
   return (
-    '<article class="stock-line"><div><strong>' +
-    name +
-    '</strong><div class="sub">' +
+    '<article class="stock-line"><div>' +
+    (compact ? '<strong>' + name + '</strong>' :
+      '<button type="button" class="material-name" data-material="' + escape(item.id) +
+      '" aria-controls="material-detail"' + (item.id === selectedMaterial ? ' aria-current="true"' : '') + '>' + name + '</button>') +
+    '<div class="sub">' +
     escape(description) +
     '</div>' +
     (compact ? '' : '<div class="sub">' + escape(fullInfo) + '</div>') +
@@ -424,6 +480,7 @@ function supplyPage() {
     head(
       'Снабжение',
       'Остаток к покупке, закупленные позиции и приёмка на объекте.',
+      button(icon('mic') + ' Помощник', 'data-assistant'),
     ) +
     '<div class="filters" aria-label="Статус снабжения">' +
     cards +
@@ -433,6 +490,25 @@ function supplyPage() {
     stockResults() +
     '</div>'
   );
+}
+function materialCard(item, expanded) {
+  if (!item) return '';
+  const [status, style] = statusTag(item);
+  const entry = (label, value) => '<div><dt>' + label + '</dt><dd>' + escape(value) + '</dd></div>';
+  const amount = (value) => qty(value) + ' ' + item.unit;
+  return '<aside class="panel material-detail' + (expanded ? ' is-open' : '') +
+    '" id="material-detail" tabindex="-1" aria-label="Карточка материала"><div class="material-detail-top"><h2>' +
+    escape(displayName(item)) + '</h2>' +
+    '<button class="icon-button mobile-only" type="button" data-detail-close aria-label="Закрыть карточку материала">' + icon('close') + '</button></div>' +
+    '<span class="tag ' + style + '">' + status + '</span><dl>' +
+    entry('Этап', project.stages[item.stage].name) +
+    entry('Работа', workById.get(item.work).name) +
+    entry('Поставщик', item.store || 'Не указан') +
+    entry('Нужно', amount(item.want)) + entry('Куплено', amount(item.bought)) +
+    entry('Принято', amount(item.got)) +
+    (item.ordered ? entry('Заказано', amount(item.ordered)) : '') +
+    (item.bought < item.want ? entry('Остаток по смете', money(remainingCost(item))) : '') +
+    '</dl></aside>';
 }
 function stockResults() {
   const query = normalize(term);
@@ -482,6 +558,7 @@ function stockResults() {
     listFilter === 'accepted' && !term && stageFilter === '' && !storeFilter
       ? 'Пока нет позиций, полностью принятых на объекте.'
       : 'По этим фильтрам позиций нет.';
+  const selected = rows.slice(0, maxRows).find((item) => item.id === selectedMaterial);
   return (
     '<p class="result-count" aria-live="polite">Показано ' +
     visible +
@@ -492,7 +569,7 @@ function stockResults() {
         money(rows.reduce((sum, item) => sum + remainingCost(item), 0)) +
         ' по строкам'
       : '') +
-    '</p><section class="panel all-list">' +
+    '</p><div class="supply-workbench' + (rows.length ? ' with-detail' : '') + '"><section class="panel all-list">' +
     (body
       ? '<div class="stock-head" aria-hidden="true"><span>Позиция и количество</span><span>Смета и статус</span><span>Действия</span></div>' +
         body
@@ -502,17 +579,32 @@ function stockResults() {
         button('Показать ещё', 'data-more') +
         '</div>'
       : '') +
-    '</section>'
+    '</section>' + materialCard(selected || rows[0], !!selected) + '</div>'
   );
 }
 function worksPage() {
+  const s = summary();
+  const selected = workStage === '' ? undefined : project.stages[Number(workStage)];
+  const stageList = project.stages.map((stage, index) => {
+    const done = stage.works.filter((work) => work.done).length;
+    return '<button type="button" class="stage-choice" data-work-stage="' + index +
+      '" aria-pressed="' + (workStage === String(index)) + '"><strong>' + escape(stage.name) +
+      '</strong><span class="sub">' + done + ' из ' + stage.works.length + ' · ' + escape(scheduleLabel(stage.schedule)) + '</span></button>';
+  }).join('');
   return (
     head(
-      'Работы',
-      'Всего работ — ' +
-        works.length +
-        '. Отметку о выполнении можно оставить голосом или кнопкой.',
+      'Производство',
+      'Выполнено работ · ' + s.done + ' из ' + works.length,
+      button(icon('mic') + ' Помощник', 'data-assistant'),
     ) +
+    workspaceLinks() +
+    '<nav class="stage-choices" aria-label="Выбрать этап">' +
+    button('Все этапы', 'data-work-stage="" aria-pressed="' + (workStage === '') + '"') + stageList + '</nav>' +
+    (selected ? '<section class="panel production-stage">' +
+      '<div><h2>' + escape(selected.name) + '</h2><p class="sub">' + escape(scheduleLabel(selected.schedule)) + '</p></div>' +
+      '<div class="production-stage-links">' +
+      (project.supplyVisible ? button('Материалы этапа', 'data-stock="all" data-stock-stage="' + escape(workStage) + '"') : '') +
+      button('Чертежи и модель объекта', 'data-view="project"') + '</div></section>' : '') +
     '<div class="toolbar"><input class="field search" id="work-search" type="search" placeholder="Найти работу" aria-label="Поиск по работам" value="' +
     escape(workFilter) +
     '"></div><div id="work-results">' +
@@ -524,6 +616,7 @@ function workResults() {
   const query = normalize(workFilter);
   let sections = '';
   project.stages.forEach((stage, i) => {
+    if (workStage !== '' && workStage !== String(i)) return;
     const active = stage.works.filter(
       (w) => !query || normalize(w.name).includes(query),
     );
@@ -533,7 +626,7 @@ function workResults() {
       '<details class="panel stage" data-stage="' +
       i +
       '"' +
-      (query || openStages.has(i) ? ' open' : '') +
+      (query || workStage !== '' || openStages.has(i) ? ' open' : '') +
       '><summary><h3>' +
       escape(stage.name) +
       '</h3><span class="stage-info"><span class="sub">' +
@@ -579,6 +672,65 @@ function portalLink(params, label) {
     escape(label) +
     '</a>'
   );
+}
+function houseLink(id, page, label, filters = {}) {
+  const params = new URLSearchParams({ id, ...filters });
+  return '<a class="button workspace-link" href="/house?' + escape(params.toString()) +
+    '#' + page + '">' + escape(label) + '</a>';
+}
+function assistantPage() {
+  return head('Голос и поручения', escape(project.name)) +
+    '<div class="assistant-page" id="inline-assistant"></div>';
+}
+function dispatchPage() {
+  const heading = head('Диспетчерская', 'Открытые вопросы, сроки этапов и снабжение по доступным объектам.',
+    button('Обновить', 'data-dispatch-refresh'));
+  const data = dispatcher.data;
+  if (!data) return heading + '<div class="panel empty" role="status">' +
+    escape(dispatcher.error || 'Загружаем сводку…') + '</div>';
+  const statuses = { new: 'Новый', work: 'В работе', hold: 'Нужно решение' };
+  return heading + (dispatcher.error ? '<p class="sub dispatch-warning" role="status">' + escape(dispatcher.error) + '</p>' : '') +
+    '<div class="dispatch-grid"><div class="dispatch-main">' +
+    '<section class="panel">' + titleBlock('Открытые вопросы', 'Всего · ' + data.questions.length,
+      portalLink({ tab: 'issues' }, 'Вопросы в портале')) +
+    (data.questions.length ? data.questions.map((issue) =>
+      '<article class="dispatch-row"><div><span class="tag ' + (issue.status === 'hold' ? 'open' : 'neutral') + '">' +
+      (statuses[issue.status] || 'Открыт') + '</span><h3>' + escape(issue.text) + '</h3><p class="sub">' +
+      escape(issue.object) + (issue.days ? ' · ' + issue.days + ' раб. дн.' : issue.at ? ' · ' + escape(shortDate(issue.at)) : '') +
+      '</p></div>' + houseLink(issue.objId, 'today', 'К объекту') + '</article>').join('') :
+      '<p class="empty">Открытых вопросов нет.</p>') + '</section>' +
+    '<section class="panel">' + titleBlock('Сроки этапов', 'Просрочка, не начатые этапы и ближайшие сроки') +
+    (data.deadlineAlerts.length ? data.deadlineAlerts.map((row) =>
+      '<article class="dispatch-row"><div><span class="tag open">' + escape(scheduleLabel(row)) + '</span><h3>' +
+      escape(row.name) + '</h3><p class="sub">' + escape(row.object) + '</p></div>' +
+      houseLink(row.objId, 'works', 'К этапу', { stage: row.stage }) + '</article>').join('') :
+      '<p class="empty">Этапов, требующих внимания по срокам, нет.</p>') + '</section></div>' +
+    '<section class="panel dispatch-objects">' + titleBlock('Объекты', 'Работы, закупки и приёмка') +
+    data.objects.map((obj) => '<article class="dispatch-object"><h3>' + escape(obj.name) + '</h3><p class="sub">Работы · ' +
+      obj.done + ' из ' + obj.total + '</p><div class="workspace-links">' +
+      (obj.supply ? houseLink(obj.id, 'supply', 'Купить · ' + obj.supply.need, { filter: 'need' }) +
+        houseLink(obj.id, 'supply', 'Принять · ' + obj.supply.waiting, { filter: 'waiting' }) :
+        houseLink(obj.id, 'works', 'К работам')) + '</div></article>').join('') + '</section></div>';
+}
+async function loadDispatch(force = false) {
+  const board = dispatcher;
+  if (board.loading || (!force && board.requestedVersion === version)) return;
+  const session = token();
+  board.loading = true;
+  board.requestedVersion = version;
+  try {
+    const data = await requestHouse(session, {}, '/dispatch');
+    if (board !== dispatcher || token() !== session) return;
+    board.data = data.dispatch;
+    board.error = '';
+  } catch (error) {
+    if (board !== dispatcher || token() !== session) return;
+    if ([401, 403, 404].includes(error.status)) board.data = null;
+    board.error = 'Не удалось обновить сводку. ' + error.message;
+  } finally {
+    board.loading = false;
+    if (board === dispatcher && token() === session && screen === 'dispatch' && project) render();
+  }
 }
 function fileLinks(files) {
   return files
@@ -1380,6 +1532,8 @@ function clearScreen(message) {
   originalItems.clear();
   state.works = {};
   state.events = [];
+  dispatcher = {};
+  selectedMaterial = '';
   reply = null;
   draft = '';
   uncertain = null;
@@ -1391,13 +1545,15 @@ function clearScreen(message) {
   });
   workspace.hidden = true;
   gate.hidden = false;
-  const go = new URLSearchParams({ house: houseId }).toString();
+  const go = new URLSearchParams({ house: houseId, houseView: screen });
+  if (screen === 'supply') go.set('houseFilter', listFilter);
+  if (screen === 'works' && workStage !== '') go.set('houseStage', workStage);
   doc.getElementById('gate-message').innerHTML =
     '<h2>Рабочее место объекта</h2><p>' +
     escape(message) +
     '</p>' +
     '<a class="button primary" href="/admin?go=' +
-    encodeURIComponent(go) +
+    encodeURIComponent(go.toString()) +
     '">Войти через портал</a> <button class="button" id="retry-house">Обновить</button>';
   doc.getElementById('retry-house').onclick = () => refresh(true);
 }
@@ -1418,6 +1574,7 @@ async function requestHouse(session, options = {}, suffix = '') {
 function install(data) {
   version = data.version;
   project = data.project;
+  if (workStage !== '' && !project.stages[Number(workStage)]) workStage = '';
   works = project.stages.flatMap((s, stage) =>
     s.works.map((w) => ({ ...w, stage })),
   );
@@ -1655,9 +1812,30 @@ doc.addEventListener('click', (event) => {
   if (!target || writing) return;
   const d = target.dataset;
   if (d.view) viewPage(d.view);
-  else if (d.stock) goStock(d.stock);
+  else if (d.stock) goStock(d.stock, d.stockStage);
+  else if (d.workStage !== undefined) {
+    const onWorks = screen === 'works';
+    workStage = d.workStage;
+    workFilter = '';
+    if (onWorks) {
+      render();
+      main.querySelector('.stage-choices [aria-pressed="true"]')?.focus();
+    } else viewPage('works');
+  } else if (d.material) {
+    selectedMaterial = d.material;
+    refreshStock();
+    const details = doc.getElementById('material-detail');
+    details?.focus({ preventScroll: true });
+    if (window.matchMedia('(max-width: 1080px)').matches) details?.scrollIntoView({ block: 'nearest' });
+  } else if (d.detailClose !== undefined) {
+    const id = selectedMaterial;
+    selectedMaterial = '';
+    refreshStock();
+    Array.from(main.querySelectorAll('[data-material]')).find((row) => row.dataset.material === id)?.focus();
+  } else if (d.dispatchRefresh !== undefined) loadDispatch(true);
   else if (d.filter) {
     listFilter = d.filter;
+    selectedMaterial = '';
     maxRows = 28;
     render();
     doc.querySelector('[data-filter="' + d.filter + '"]')?.focus();
@@ -1722,6 +1900,7 @@ doc.addEventListener('input', (event) => {
     reply.amount = target.value;
   else if (target.id === 'stock-search') {
     term = target.value;
+    selectedMaterial = '';
     maxRows = 28;
     refreshStock();
   } else if (target.id === 'work-search') {
@@ -1735,6 +1914,7 @@ doc.addEventListener('change', (event) => {
   else if (target.id === 'store-filter') storeFilter = target.value;
   else if (target.id === 'grouping') grouping = target.value;
   else return;
+  selectedMaterial = '';
   maxRows = 28;
   refreshStock();
 });

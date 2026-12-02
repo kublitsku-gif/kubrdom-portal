@@ -5,6 +5,7 @@ import { credentialVersion } from './credentials.js';
 import { validateStateItems } from './state-schema.js';
 import { commitState } from './state-store.js';
 import { recordSnapshotDiff } from './audit.js';
+import { bizDaysBetween, stageSchedule, STAGE_SEVERITY } from './stages.js';
 
 const keys = [
   'objects',
@@ -27,10 +28,7 @@ const keys = [
   'issues',
   'dbPlans',
 ];
-const filter =
-  ' FROM work_states WHERE storage_key=? AND work_id IN (' +
-  keys.map(() => '?').join(',') +
-  ')';
+const dispatchKeys = ['objects', 'purchases', 'purchased', 'arrived', 'users', 'rolePermissions', 'contractDocs', 'issues'];
 const store = 'admin_panel';
 const number = (v) => Number(v) || 0;
 const rounded = (n) => Number(n.toFixed(3));
@@ -60,8 +58,8 @@ function fail(message, status = 400) {
   throw Object.assign(new Error(message), { status });
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const stamp = (rows) =>
-  keys.map((k) => rows.find((r) => r.work_id === k)?.updated_at || 0).join('.');
+const stamp = (rows, day) =>
+  [day, ...keys.map((k) => rows.find((r) => r.work_id === k)?.updated_at || 0)].join('.');
 const journalDDL =
   'CREATE TABLE IF NOT EXISTS house_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT UNIQUE NOT NULL, object_id TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL, command TEXT NOT NULL, title TEXT NOT NULL, changes TEXT NOT NULL, reversed INTEGER UNIQUE)';
 
@@ -78,8 +76,8 @@ function allowed(auth, policy) {
     note: policy.write('objects'),
   };
 }
-function materialStatus(m, db) {
-  const status = needStatus(m.id, m, db.purchases, db.purchased, db.arrived);
+function materialStatus(m, db, purchases = db.purchases) {
+  const status = needStatus(m.id, m, purchases, db.purchased, db.arrived);
   // Старые отметки приёмки иногда существуют без флага закупки.
   status.bought = Math.max(status.bought, status.got);
   return status;
@@ -91,7 +89,69 @@ function ordered(m, status) {
     ? left
     : Math.min(left, Math.max(0, number(m.orderedQty)));
 }
-function references(state, o, policy) {
+const destinations = new Set(['supply', 'client_mgr', 'brigadier', 'prod_head', 'financier', 'admin']);
+const destinationByKind = new Map([['supply', 'supply'], ['change', 'client_mgr'], ['question', 'brigadier'], ['money', 'financier'], ['matchg', 'financier']]);
+
+function openQuestions(db, policy, auth) {
+  const roles = auth.user?.roles || [];
+  const supervisor = auth.adm || roles.some((role) => role === 'financier' || role === 'prod_head');
+  return policy.project('issues', db.issues || []).filter((issue) => {
+    if (['done', 'rejected', 'closed'].includes(issue.status)) return false;
+    if (supervisor || issue.by === auth.uid) return true;
+    if (issue.toUid) return issue.toUid === auth.uid;
+    const role = destinations.has(issue.to) ? issue.to : destinationByKind.get(issue.kind) || 'admin';
+    return roles.includes(role);
+  });
+}
+
+function dispatchBoard(db, policy, auth, day) {
+  const objects = policy.project('objects', db.objects || []);
+  const byId = new Map(objects.map((obj) => [obj.id, obj]));
+  const purchaseItems = new Map();
+  const supplyVisible = policy.read('purchases');
+  if (supplyVisible) {
+    for (const batch of db.purchases || []) {
+      for (const item of batch.items || []) {
+        if (!purchaseItems.has(item.needId)) purchaseItems.set(item.needId, [{ items: [] }]);
+        purchaseItems.get(item.needId)[0].items.push(item);
+      }
+    }
+  }
+  const deadlineAlerts = [];
+  const projectRows = objects.map((obj) => {
+    let need = 0, waiting = 0, done = 0, total = 0;
+    (obj.stages || []).forEach((stage, index) => {
+      const schedule = stageSchedule(stage, day);
+      done += schedule.fact.done;
+      total += schedule.fact.total;
+      if (STAGE_SEVERITY[schedule.state] >= 2 && schedule.fact.total) {
+        deadlineAlerts.push({ objId: obj.id, object: obj.name, stage: index, name: stage.n || 'Этап', state: schedule.state, days: schedule.days, due: schedule.plan.end });
+      }
+      if (!supplyVisible) return;
+      for (const work of stage.works || []) {
+        for (const mat of buyMats(work)) {
+          const current = materialStatus(mat, db, purchaseItems.get(mat.id) || []);
+          if (current.bought < current.want) need++;
+          if (current.bought > current.got) waiting++;
+        }
+      }
+    });
+    return { id: obj.id, name: obj.name, done, total, supply: supplyVisible ? { need, waiting } : null };
+  });
+  const questions = openQuestions(db, policy, auth)
+    .filter((issue) => byId.has(issue.objId))
+    .map((issue) => ({
+      id: issue.id, objId: issue.objId, object: byId.get(issue.objId).name,
+      text: String(issue.text || 'Вопрос по объекту'), status: issue.status,
+      at: String(issue.at || '').slice(0, 10),
+    }))
+    .map((issue) => ({ ...issue, days: bizDaysBetween(issue.at, day) }))
+    .sort((a, b) => b.days - a.days || a.at.localeCompare(b.at));
+  deadlineAlerts.sort((a, b) => STAGE_SEVERITY[b.state] - STAGE_SEVERITY[a.state] || b.days - a.days || a.due.localeCompare(b.due));
+  return { objects: projectRows, questions, deadlineAlerts };
+}
+
+function references(state, o, policy, auth) {
   const visible = (k) => policy.project(k, state[k] || []);
   const contracts = visible('contractDocs').filter((c) => c.objId === o.id);
   const cids = new Set(contracts.map((c) => c.id));
@@ -150,13 +210,11 @@ function references(state, o, policy) {
     receipts: visible('receipts').filter(
       (r) => r.objId === o.id || cids.has(r.contractId),
     ).length,
-    issues: visible('issues').filter(
-      (i) => i.objId === o.id && i.status !== 'closed',
-    ).length,
+    issues: openQuestions(state, policy, auth).filter((i) => i.objId === o.id).length,
     batches: visible('purchases').filter((p) => p.objId === o.id).length,
   };
 }
-function projectHouse(db, o, policy, auth, events) {
+function projectHouse(db, o, policy, auth, events, day) {
   const supplyVisible = policy.read('purchases');
   const catalog = new Map(
     policy.project('expProducts', db.expProducts || []).map((p) => [p.id, p]),
@@ -164,6 +222,7 @@ function projectHouse(db, o, policy, auth, events) {
   const items = [];
   const stages = (o.stages || []).map((s, stage) => ({
     name: s.n || 'Этап',
+    schedule: stageSchedule(s, day),
     works: (s.works || []).map((w) => {
       const mats = supplyVisible ? buyMats(w) : [];
       for (const m of mats) {
@@ -199,7 +258,7 @@ function projectHouse(db, o, policy, auth, events) {
     items,
     supplyVisible,
     actions: allowed(auth, policy),
-    related: references(db, o, policy),
+    related: references(db, o, policy, auth),
     events,
   };
 }
@@ -394,17 +453,22 @@ function revert(db, o, changes) {
   }
 }
 
-export async function houseWorkspace(env, request, auth, objId, ctx) {
+export async function houseWorkspace(env, request, auth, objId, ctx, dispatch = false) {
   try {
     if (auth.client) fail('Требуется вход сотрудника', 403);
+    if (dispatch && request.method !== 'GET') fail('Метод недоступен', 405);
     const sql = (q, ...params) => env.DB.prepare(q).bind(...params);
+    const sectionKeys = dispatch ? dispatchKeys : keys;
+    const filter = ' FROM work_states WHERE storage_key=? AND work_id IN (' + sectionKeys.map(() => '?').join(',') + ')';
     const getRows = async (cols) =>
-      (await sql('SELECT ' + cols + filter, store, ...keys).all()).results;
+      (await sql('SELECT ' + cols + filter, store, ...sectionKeys).all()).results;
+    const day = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
     const knownVersion = new URL(request.url).searchParams.get('version');
     if (
+      !dispatch &&
       request.method === 'GET' &&
       knownVersion &&
-      knownVersion === stamp(await getRows('work_id,updated_at'))
+      knownVersion === stamp(await getRows('work_id,updated_at'), day)
     )
       return result({ unchanged: true });
     const rows = await getRows('work_id,updated_at,data');
@@ -431,6 +495,7 @@ export async function houseWorkspace(env, request, auth, objId, ctx) {
       (o) => o.id === objId && policy.ids.has(o.id),
     );
     if (!o) fail('Объект недоступен для этой учётной записи', 404);
+    if (dispatch) return result({ dispatch: dispatchBoard(data, policy, auth, day) });
     await env.DB.prepare(journalDDL).run();
 
     if (request.method === 'GET') {
@@ -447,7 +512,7 @@ export async function houseWorkspace(env, request, auth, objId, ctx) {
           ['note', 'work'].includes(JSON.parse(e.command).action),
       );
       return result({
-        version: stamp(rows),
+        version: stamp(rows, day),
         project: projectHouse(
           data,
           o,
@@ -465,6 +530,7 @@ export async function houseWorkspace(env, request, auth, objId, ctx) {
                 !!actions[cmd.action] && (auth.adm || auth.uid === e.actor),
             };
           }),
+          day,
         ),
       });
     }
