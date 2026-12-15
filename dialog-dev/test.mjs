@@ -1,0 +1,44 @@
+import worker,{Room,session,authorized} from './worker.mjs'
+import assert from 'node:assert/strict'
+const alg={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256',modulusLength:2048,publicExponent:new Uint8Array([1,0,1])}
+const pair=await crypto.subtle.generateKey(alg,true,['sign','verify'])
+const pub=await crypto.subtle.exportKey('spki',pair.publicKey),b=x=>Buffer.from(x).toString('base64')
+const e={DEVICE_HASH:b(await crypto.subtle.digest('SHA-256',pub)),OPENAI_API_KEY:'test'}
+const url='https://dialog-crm-dev.test.workers.dev'
+async function req(path,data){
+ const nonce=crypto.randomUUID(),time=String(Date.now()),body=JSON.stringify(data)
+ const sig=await crypto.subtle.sign(alg,pair.privateKey,Buffer.from([time,nonce,path,body].join('\n')))
+ return new Request(url+path,{method:'POST',headers:{'Content-Type':'application/json','X-Device':b(pub),'X-Nonce':nonce,'X-Time':time,'X-Sig':b(sig)},body})
+}
+const mem=new Map(),s={get:k=>mem.get(k),put:(k,v)=>mem.set(k,structuredClone(v)),transaction:t=>t(s),getAlarm:()=>true}
+const room=new Room({storage:s},e);e.ROOM={idFromName:()=>1,get:()=>({fetch:(u,opts)=>room.fetch(new Request(u,opts))})}
+let r=await req('/status',{})
+assert(await authorized(r,'{}',e));assert(!await authorized(r,'{ }',e))
+assert.equal((await worker.fetch(r.clone(),e)).status,200)
+assert.equal((await worker.fetch(r,e)).status,409)
+assert.equal((await worker.fetch(await req('/status',{}),{...e,DEVICE_HASH:'bad'})).status,403)
+const cfg={model:'mini',voice:'marin',script:'тест',id:'1'.repeat(32),phone:'+79000000001',requested:true,record:false}
+assert.equal(session(cfg).audio.input.turn_detection.interrupt_response,true)
+const run=async (p,d)=>worker.fetch(await req(p,d),e)
+assert.equal((await run('/call',cfg)).status,400)
+Object.assign(e,{DIALOG_RULE_ID:'1',VOX_CALLER_ID:'1',VOX_ACCOUNT_ID:'1',VOX_API_KEY:'fake'})
+assert.equal((await run('/call',{...cfg,requested:false})).status,400)
+let custom
+global.fetch=async (u,opts)=>{
+ if(u.includes('StartScenarios')){custom=JSON.parse(opts.body.get('script_custom_data'));return Response.json({result:1})}
+ if(u.includes('client_secrets'))return Response.json({value:'example'})
+ if(u.includes('realtime/calls'))return new Response('v=0')
+ if(u.includes('chat/completions'))return Response.json({choices:[{message:{content:'{"stage":4,"summary":"Отказ"}'}}]})
+ throw Error('unmocked network')
+}
+assert.equal((await run('/session',{...cfg,sdp:'v=0'})).status,200)
+assert.equal((await run('/call',cfg)).status,200)
+assert.equal((await run('/call',cfg)).status,409)
+assert.equal((await room.hook({...cfg,action:'start'},'bad')).status,403)
+assert.equal((await room.hook({...cfg,action:'start'},custom.token)).status,200)
+assert.equal((await room.hook({...cfg,action:'start'},custom.token)).status,403)
+assert.equal((await room.hook({...cfg,action:'finish',connected:true,text:'Отказ',audio:'https://example.com'},custom.token)).status,200)
+let result=await (await run('/result',cfg)).json()
+assert.equal(result.stage,4);assert.equal(result.audio,'')
+assert.equal((await room.hook({...cfg,action:'finish'},custom.token)).status,403)
+console.log('PASS: подписанные запросы, повторы, согласие, WebRTC, телефония и анализ на заглушках')
