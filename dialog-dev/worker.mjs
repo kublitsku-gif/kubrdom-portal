@@ -14,7 +14,100 @@ export async function authorized(r,raw,env){
  return await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decode(h('sig')),bytes([t,n,new URL(r.url).pathname,raw].join('\n')))
  }catch{return false}
 }
-export default {async fetch(r,env){
+const yavoices=['sofia','vera','denis']
+const authError=code=>({
+ 401:'Ключ Яндекса недействителен или отозван.',
+ 403:'Нет доступа к Yandex Realtime. Проверь каталог, роль ai.models.user и область ключа yc.ai.foundationModels.execute.',
+ 402:'Яндекс отклонил оплату. Проверь платёжный аккаунт.',
+ 429:'Яндекс ограничил запрос. Проверь квоту и баланс.'
+}[code]||'Яндекс отклонил подключение ('+code+').')
+function yaError(data){
+ const msg=String(data?.error?.message||data?.message||'')
+ if(/billing|payment|balance/i.test(msg))return authError(402)
+ if(/permission|denied|forbidden/i.test(msg))return authError(403)
+ if(/resource.exhausted|quota/i.test(msg))return authError(429)
+ if(/unauthenticated|api.key/i.test(msg))return authError(401)
+ if(/voice|role/i.test(msg))return 'Яндекс отклонил настройки голоса LiveTTS.'
+ if(/model/i.test(msg))return 'Модель Speech Realtime Max TTS Live недоступна.'
+ return 'Ошибка Yandex Realtime. Проверь доступ к голосовой модели.'
+}
+export function yaConfig(d){
+ if(!yavoices.includes(d.voice))return null
+ return {type:'session.update',session:{type:'realtime',instructions:prompt(d),output_modalities:['audio'],
+ audio:{input:{format:{type:'audio/pcm',rate:44100},languages:['ru-RU'],turn_detection:{type:'server_vad',threshold:0.5,silence_duration_ms:400}},
+ output:{format:{type:'audio/pcm',rate:44100},voice:d.voice,role:'casual'}}}}
+}
+async function connectYa(env,config){
+ const endpoint='https://ai.api.cloud.yandex.net/v1/realtime/openai?model=gpt://'+env.YANDEX_FOLDER_ID+'/speech-realtime-max-tts-live/latest'
+ const resp=await fetch(endpoint,{headers:{Upgrade:'websocket',Authorization:'Api-Key '+env.YANDEX_API_KEY},redirect:'manual',signal:AbortSignal.timeout(12000)})
+ if(!resp.webSocket)return {error:authError(resp.status)}
+ const ws=resp.webSocket
+ return new Promise(resolve=>{
+  let ended=false
+  const done=(result)=>{
+   if(ended)return
+   ended=true;clearTimeout(timer);ws.removeEventListener('message',onMessage)
+   if(result.error)try{ws.close(1000,'end')}catch{}
+   resolve(result)
+  }
+  const timer=setTimeout(()=>done({error:'Яндекс не подтвердил настройки за 12 секунд.'}),12000)
+  function onMessage(ev){
+   let x;try{x=JSON.parse(ev.data)}catch{return}
+   if(x.type==='error')done({error:yaError(x)})
+   if(x.type==='session.updated')done({ws})
+  }
+  ws.addEventListener('message',onMessage)
+  ws.addEventListener('close',()=>done({error:'Яндекс закрыл соединение при настройке.'}))
+  ws.addEventListener('error',()=>done({error:'Ошибка связи с Yandex Realtime.'}))
+  ws.accept();ws.send(JSON.stringify(config))
+ })
+}
+async function yaStream(request,env,ctx){
+ const proto=request.headers.get('sec-websocket-protocol')||''
+ if(request.headers.get('upgrade')?.toLowerCase()!=='websocket'||!/^dialog-[0-9a-f]{64}$/.test(proto))return error('Нет доступа',403)
+ const room=env.ROOM.get(env.ROOM.idFromName('private-dev'))
+ const res=await room.fetch('https://private.internal/redeem',{method:'POST',body:JSON.stringify({ticket:proto.slice(7)})})
+ if(!res.ok)return error('Срок сессии истёк',403)
+ const config=await res.json()
+ const [client,server]=Object.values(new WebSocketPair())
+ server.accept()
+ let remote,closed=false,received=0
+ function close(msg){
+  if(closed)return
+  closed=true;clearTimeout(limit)
+  if(msg)try{server.send(JSON.stringify({type:'error',message:msg}))}catch{}
+  for(const ws of [remote,server])try{ws?.close(1000,'end')}catch{}
+ }
+ const limit=setTimeout(()=>close('Сеанс завершён.'),210000)
+ server.addEventListener('close',()=>close());server.addEventListener('error',()=>close())
+ server.addEventListener('message',ev=>{
+  if(closed||!remote)return
+  if(!(ev.data instanceof ArrayBuffer)||ev.data.byteLength>16384||(received+=ev.data.byteLength)>17000000)return close('Ошибка звукового потока.')
+  try{remote.send(JSON.stringify({type:'input_audio_buffer.append',audio:btoa(String.fromCharCode(...new Uint8Array(ev.data)))}))}catch{close('Ошибка передачи голоса.')}
+ })
+ async function open(){
+  const result=await connectYa(env,config)
+  if(result.error)return close(result.error)
+  remote=result.ws
+  if(closed){remote.close();return}
+  remote.addEventListener('close',()=>close('Яндекс завершил сеанс.'))
+  remote.addEventListener('error',()=>close('Ошибка связи с Яндексом.'))
+  remote.addEventListener('message',ev=>{
+   if(closed)return
+   let x;try{x=JSON.parse(ev.data)}catch{return}
+   if(x.type==='error')return close(yaError(x))
+   if(x.type==='response.done'&&x.response?.status==='failed')return close(yaError(x.response.status_details))
+   if(/^(input_audio_buffer\.speech_(started|stopped)|conversation\.item\.input_audio_transcription\.completed|response\.(created|output_audio\.delta|output_text\.delta|output_text\.done|output_audio_transcript\.done|done))$/.test(x.type))
+    server.send(JSON.stringify({type:x.type,delta:x.delta,transcript:x.transcript,text:x.text}))
+  })
+  server.send('{"type":"ready"}')
+ }
+ ctx.waitUntil(open().catch(()=>close('Не удалось соединиться с Яндексом.')))
+ return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':proto}})
+}
+export default {async fetch(r,env,ctx){
+ if(new URL(r.url).pathname==='/ya-stream'&&r.method==='GET')return yaStream(r,env,ctx)
+ if(new URL(r.url).pathname==='/redeem')return error('Нет доступа',403)
  if(r.method!=='POST'||!r.headers.get('content-type')?.startsWith('application/json'))return error('Нужен POST JSON',405)
  if(Number(r.headers.get('content-length'))>96000)return error('Слишком большой запрос',413)
  const raw=await r.text(),path=new URL(r.url).pathname
@@ -64,12 +157,33 @@ export class Room{
  async fetch(r){
  try{
  const e=this.e,s=this.s,u=new URL(r.url),path=u.pathname,d=await r.json()
+ if(path==='/redeem'){
+  if(u.hostname!=='private.internal'||!/^[a-f0-9]{64}$/.test(d.ticket))return error('Нет доступа',403)
+  const key='ya:'+await digest(bytes(d.ticket))
+  const entry=await s.transaction(async t=>{const v=await t.get(key);if(v)await t.delete(key);return v})
+  if(!entry||Date.now()-entry.at>45000)return error('Истёк срок сессии',403)
+  return json(entry.config)
+ }
  if(path==='/hook')return await this.hook(d,r.headers.get('authorization').slice(7))
  const n='n:'+r.headers.get('x-nonce')
  const ok=await s.transaction(async t=>{if(await t.get(n))return false;await t.put(n,Date.now());return true})
  if(!ok)return error('Запрос уже обработан',409)
  if(!await s.getAlarm())await s.setAlarm(Date.now()+3600000)
  if(path==='/status')return json({...Object.fromEntries(Object.entries(providers).map(([k,v])=>[k,!!e[v]&&(k!=='yandex'||!!e.YANDEX_FOLDER_ID)])),mini:!!e.OPENAI_API_KEY,realtime:!!e.OPENAI_API_KEY,vox:vox(e)})
+ if(path==='/ya-session'||path==='/ya-check'){
+  if(!e.YANDEX_API_KEY||!e.YANDEX_FOLDER_ID)return error('Не настроен ключ или каталог Яндекса.')
+  const config=yaConfig(d)
+  if(!config)return error('Неизвестный голос Яндекса.')
+  if(path==='/ya-check'){
+   const result=await connectYa(e,config).catch(()=>({error:'Не удалось открыть соединение с Яндексом.'}))
+   if(result.error)return error(result.error,502)
+   result.ws.close(1000,'test')
+   return json({ready:true})
+  }
+  const ticket=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')
+  await s.put('ya:'+await digest(bytes(ticket)),{at:Date.now(),config})
+  return json({ticket})
+ }
  if(path==='/chat'){
  if(!Array.isArray(d.messages)||!d.messages.length)return error('Добавь реплику')
  return json({reply:await chat(e,d.model,prompt(d),d.messages.slice(-12).map(m=>({role:m.role==='assistant'?'assistant':'user',content:String(m.content).slice(0,2000)})))})

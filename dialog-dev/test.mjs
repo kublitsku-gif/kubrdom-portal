@@ -45,3 +45,27 @@ let result=await (await run('/result',cfg)).json()
 assert.equal(result.stage,4);assert.equal(result.audio,'')
 assert.equal((await room.hook({...cfg,action:'finish'},custom.token)).status,403)
 console.log('PASS: подписанные запросы, повторы, согласие, WebRTC, телефония и анализ на заглушках')
+assert.equal((await run('/ya-session',{voice:'sofia'})).status,400)
+Object.assign(e,{YANDEX_API_KEY:'fake',YANDEX_FOLDER_ID:'test'})
+s.delete=k=>mem.delete(k)
+assert.equal((await run('/ya-session',{voice:'marin'})).status,400)
+assert.equal((await run('/redeem',{})).status,403)
+for(const voice of ['sofia','vera','denis']){
+ const {ticket}=await (await run('/ya-session',{voice})).json()
+ const redeem=()=>room.fetch(new Request('https://private.internal/redeem',{method:'POST',body:JSON.stringify({ticket})}))
+ const config=await (await redeem()).json()
+ assert.equal(config.session.audio.output.voice,voice)
+ assert.equal(config.session.audio.output.role,'casual')
+ assert.equal((await redeem()).status,403)
+}
+global.fetch=async()=>new Response('',{status:403})
+assert.match((await (await run('/ya-check',{voice:'vera'})).json()).error,/ai.models.user/)
+global.fetch=async(url,opts)=>{
+ assert.match(url,/speech-realtime-max-tts-live/)
+ assert.equal(opts.headers.Authorization,'Api-Key fake')
+ const ws=new EventTarget()
+ Object.assign(ws,{accept(){},close(){},send(s){assert.equal(JSON.parse(s).type,'session.update');ws.dispatchEvent(new MessageEvent('message',{data:'{"type":"session.updated"}'}))}})
+ return {webSocket:ws}
+}
+assert.equal((await (await run('/ya-check',{voice:'sofia'})).json()).ready,true)
+console.log('PASS Yandex')
