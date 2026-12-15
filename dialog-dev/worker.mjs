@@ -4,7 +4,7 @@ const decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0))
 const digest=async v=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',v))))
 const error=(message,status=400)=>json({error:message},status)
 const providers={gpt:'OPENAI_API_KEY',claude:'CLAUDE_API_KEY',kimi:'KIMI_API_KEY',deepseek:'AI_API_KEY',yandex:'YANDEX_API_KEY'}
-const realtime={mini:'gpt-realtime-mini',realtime:'gpt-realtime'}
+const realtime={mini:'gpt-realtime-2.1-mini',realtime:'gpt-realtime-2.1'}
 const check=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)
 export async function authorized(r,raw,env){
  try{

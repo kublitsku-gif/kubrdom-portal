@@ -23,19 +23,22 @@ const run=async (p,d)=>worker.fetch(await req(p,d),e)
 assert.equal((await run('/call',cfg)).status,400)
 Object.assign(e,{DIALOG_RULE_ID:'1',VOX_CALLER_ID:'1',VOX_ACCOUNT_ID:'1',VOX_API_KEY:'fake'})
 assert.equal((await run('/call',{...cfg,requested:false})).status,400)
-let custom
+let custom,selected
 global.fetch=async (u,opts)=>{
  if(u.includes('StartScenarios')){custom=JSON.parse(opts.body.get('script_custom_data'));return Response.json({result:1})}
  if(u.includes('client_secrets'))return Response.json({value:'example'})
- if(u.includes('realtime/calls'))return new Response('v=0')
+ if(u.includes('realtime/calls')){selected=JSON.parse(opts.body.get('session')).model;return new Response('v=0')}
  if(u.includes('chat/completions'))return Response.json({choices:[{message:{content:'{"stage":4,"summary":"Отказ"}'}}]})
  throw Error('unmocked network')
 }
-assert.equal((await run('/session',{...cfg,sdp:'v=0'})).status,200)
+for(const [model,expected] of [['mini','gpt-realtime-2.1-mini'],['realtime','gpt-realtime-2.1']]){
+ assert.equal((await run('/session',{...cfg,model,sdp:'v=0'})).status,200)
+ assert.equal(selected,expected)
+}
 assert.equal((await run('/call',cfg)).status,200)
 assert.equal((await run('/call',cfg)).status,409)
 assert.equal((await room.hook({...cfg,action:'start'},'bad')).status,403)
-assert.equal((await room.hook({...cfg,action:'start'},custom.token)).status,200)
+assert.equal((await (await room.hook({...cfg,action:'start'},custom.token)).json()).session.model,'gpt-realtime-2.1-mini')
 assert.equal((await room.hook({...cfg,action:'start'},custom.token)).status,403)
 assert.equal((await room.hook({...cfg,action:'finish',connected:true,text:'Отказ',audio:'https://example.com'},custom.token)).status,200)
 let result=await (await run('/result',cfg)).json()
