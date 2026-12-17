@@ -1,0 +1,28 @@
+name: Dialog voice access check
+on:
+  push:
+    branches: [dialog-crm-dev]
+    paths: ['.github/workflows/dialog-voice-check.yml']
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check voice API read access
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          const key = process.env.OPENAI_API_KEY
+          if (!key) process.exit(1)
+          for (const path of ['consent_phrases','voice_consents?limit=1']) {
+            const res = await fetch('https://api.openai.com/v1/audio/' + path, {
+              headers: {Authorization: 'Bearer ' + key},
+              redirect: 'error', signal: AbortSignal.timeout(15000)
+            })
+            const code = res.ok ? '' : (await res.json().catch(()=>null))?.error?.code
+            console.log('VoiceCheck', path, res.status, /^[a-z_]{2,50}$/.test(code || '') ? code : '')
+            if (res.ok) await res.body.cancel()
+          }
+          JS
