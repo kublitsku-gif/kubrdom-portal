@@ -99,3 +99,4 @@ global.fetch=async(url,opts)=>{
 }
 assert.equal((await (await run('/ya-check',{voice:'sofia'})).json()).ready,true)
 console.log('PASS Yandex')
+await import('./test-site.mjs')

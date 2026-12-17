@@ -6,10 +6,24 @@ const error=(message,status=400)=>json({error:message},status)
 const providers={gpt:'OPENAI_API_KEY',claude:'CLAUDE_API_KEY',kimi:'KIMI_API_KEY',deepseek:'AI_API_KEY',yandex:'YANDEX_API_KEY'}
 const realtime={mini:'gpt-realtime-2.1-mini',realtime:'gpt-realtime-2.1'}
 const check=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)
+const webDeviceHash=''
+const siteFiles={}
+function site(path,method){
+ const file=siteFiles[path==='/'||path==='/zvonilka'||path==='/zvonilka/'?'/index.html':path]
+ if(!file)return new Response('Not found',{status:404})
+ const [type,data]=file,png=type==='image/png'
+ return new Response(method==='HEAD'?null:png?decode(data):data,{headers:{
+  'Content-Type':type+(png?'':'; charset=utf-8'),'Cache-Control':'no-store',
+  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=(), geolocation=()',
+  'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; media-src 'self' blob:; connect-src 'self' wss://dialog-crm-dev.kublitsku.workers.dev; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+ }})
+}
 export async function authorized(r,raw,env){
  try{
  const h=k=>r.headers.get('x-'+k),t=h('time'),n=h('nonce'),pk=decode(h('device'))
- if(!env.DEVICE_HASH||!Number.isFinite(+t)||Math.abs(Date.now()-Number(t))>180000||!/^[a-f0-9-]{36}$/.test(n)||await digest(pk)!==env.DEVICE_HASH)return false
+ if(!env.DEVICE_HASH||!Number.isFinite(+t)||Math.abs(Date.now()-Number(t))>180000||!/^[a-f0-9-]{36}$/.test(n))return false
+ const hash=await digest(pk)
+ if(hash!==env.DEVICE_HASH&&hash!==webDeviceHash)return false
  const key=await crypto.subtle.importKey('spki',pk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify'])
  return await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decode(h('sig')),bytes([t,n,new URL(r.url).pathname,raw].join('\n')))
  }catch{return false}
@@ -107,6 +121,7 @@ async function yaStream(request,env,ctx){
 }
 export default {async fetch(r,env,ctx){
  if(new URL(r.url).pathname==='/ya-stream'&&r.method==='GET')return yaStream(r,env,ctx)
+ if(['GET','HEAD'].includes(r.method))return site(new URL(r.url).pathname,r.method)
  if(new URL(r.url).pathname==='/redeem')return error('Нет доступа',403)
  if(r.method!=='POST'||!r.headers.get('content-type')?.startsWith('application/json'))return error('Нужен POST JSON',405)
  if(Number(r.headers.get('content-length'))>96000)return error('Слишком большой запрос',413)

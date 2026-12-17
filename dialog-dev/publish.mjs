@@ -1,5 +1,6 @@
 // Deploy a standalone script only. No portal routes, data bindings or account tokens in the script.
 import {readFileSync} from 'node:fs'
+import {bundle} from './web-build.mjs'
 const e=process.env
 const key=readFileSync('device.sha256','utf8').trim()
 if(!/^[A-Za-z0-9+/]{43}=$/.test(key)||!e.CLOUDFLARE_ACCOUNT_ID||!e.CLOUDFLARE_API_TOKEN)throw Error('Не указан ключ устройства или Cloudflare')
@@ -25,7 +26,7 @@ const meta={main_module:'worker.mjs',compatibility_date:'2025-08-01',bindings,ke
 if(!existing)meta.migrations={new_tag:'v1',steps:[{new_sqlite_classes:['Room']}]}
 const body=new FormData()
 body.set('metadata',new Blob([JSON.stringify(meta)],{type:'application/json'}),'metadata.json')
-body.set('worker.mjs',new Blob([readFileSync('worker.mjs')],{type:'application/javascript+module'}),'worker.mjs')
+body.set('worker.mjs',new Blob([bundle()],{type:'application/javascript+module'}),'worker.mjs')
 const domain=await request('/subdomain')
 if(!domain.subdomain)throw Error('Нет домена workers.dev')
 await request(path,'PUT',body)

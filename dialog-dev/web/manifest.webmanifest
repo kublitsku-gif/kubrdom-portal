@@ -1,0 +1,1 @@
+{"name":"Звонилка","short_name":"Звонилка","lang":"ru","id":"/zvonilka","start_url":"/zvonilka","scope":"/","display":"standalone","background_color":"#f4f6f3","theme_color":"#103f3c","icons":[{"src":"/icon.png","sizes":"512x512","type":"image/png","purpose":"any maskable"},{"src":"/small.png","sizes":"192x192","type":"image/png"}]}
