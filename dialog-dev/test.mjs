@@ -25,10 +25,12 @@ Object.assign(e,{DIALOG_RULE_ID:'1',VOX_CALLER_ID:'1',VOX_ACCOUNT_ID:'1',VOX_API
 assert.equal((await run('/call',{...cfg,requested:false})).status,400)
 let custom,selected,voices=0
 global.fetch=async (u,opts)=>{
- if(u.endsWith('/audio/voices')){voices++;assert.match(JSON.parse(opts.body).prompt,/мужской/);return Response.json({id:'voice_test'})}
+ if(u.endsWith('/audio/voices')){voices++;assert.match(JSON.parse(opts.body).prompt,/мужской/);return Response.json({id:JSON.parse(opts.body).name.includes('Alexander')?'voice_alex':'voice_test'})}
  if(u.endsWith('/live/sessions')){
   const {session,transport}=JSON.parse(opts.body)
-  assert.equal(session.model,'gpt-live-1.1');assert.equal(session.audio.output.voice.id,'voice_test')
+  assert.equal(session.model,'gpt-live-1.1');const alex=session.instructions.includes('Тебя зовут Александр')
+  assert.equal(session.audio.output.voice.id,alex?'voice_alex':'voice_test')
+  assert.equal(session.input[0].content[0].text.includes('Александр'),alex)
   assert.equal(transport.type,'webrtc')
   return Response.json({transport:{sdp:'answer'}})
  }
@@ -46,6 +48,13 @@ assert.doesNotMatch(failure.error,/баланс|secret123/)
 global.fetch=normalFetch
 for(let i=0;i<2;i++)assert.equal((await (await run('/session',{...cfg,model:'live',sdp:'v=0'})).json()).sdp,'answer')
 assert.equal(voices,1)
+for(const voice of ['alexander','ru','alexander']){
+ const response=await run('/session',{...cfg,model:'live',voice,sdp:'v=0'})
+ assert.equal((await response.json()).sdp,'answer')
+}
+assert.equal(voices,2)
+assert.equal(mem.get('voice:ru-male-v1'),'voice_test')
+assert.equal(mem.get('voice:alexander-v1'),'voice_alex')
 assert.throws(()=>session({...cfg,model:'live'}))
 for(const [model,expected] of [['mini','gpt-realtime-2.1-mini'],['realtime','gpt-realtime-2.1']]){
  assert.equal((await run('/session',{...cfg,model,sdp:'v=0'})).status,200)

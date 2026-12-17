@@ -153,7 +153,12 @@ async function analyze(e,k,text){
 const vox=e=>!!(e.VOX_ACCOUNT_ID&&e.VOX_API_KEY&&e.DIALOG_RULE_ID&&e.VOX_CALLER_ID&&e.OPENAI_API_KEY)
 const auth=e=>({Authorization:'Bearer '+e.OPENAI_API_KEY})
 const voicePrompt='Взрослый мужской голос, средне-низкий, тёплый и ясный. Русский язык родной. Естественная разговорная речь с нейтральным современным московским произношением, без иностранного акцента. Правильные русские ударения, мягкие согласные, естественная редукция гласных. Спокойный средний темп, живые паузы, без дикторской интонации.'
-const voiceKey='voice:ru-male-v1'
+const standard={key:'voice:ru-male-v1',name:'Dialog RU 1',prompt:voicePrompt,style:''}
+const alexander={
+ key:'voice:alexander-v1',name:'Dialog Alexander RU 1',
+ prompt:'Взрослый мужской голос, на слух 35–40 лет. Родной русский язык, нейтральное московское произношение без иностранного акцента, естественные ударения. Средне-низкий бархатистый тембр, ясная дикция. В голосе преобладает спокойная уверенность опытного специалиста. Тёплая улыбка в приветствии, живой интерес в вопросах. Темп разговорный, с короткими паузами между мыслями. Без напора и дикторской подачи.',
+ style:' Тебя зовут Александр. Ты голосовой ИИ-помощник по ремонту квартир. Говори просто и по делу. Спокойно поясняй технические детали. Сначала выслушай клиента, откликнись на конкретную деталь его ответа и задай один уместный вопрос. Дай время ответить. Не дави, не перебивай и не повторяй заученные комплименты. Не выдумывай цены, сроки или личный опыт.'
+}
 async function livePost(e,path,data){
  const r=await fetch('https://api.openai.com/v1/'+path,{method:'POST',headers:{...auth(e),'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(28000)})
  if(!r.ok){
@@ -173,19 +178,24 @@ async function livePost(e,path,data){
  return r.json()
 }
 export class Room{
- async russianVoice(){
-  const saved=await this.s.get(voiceKey)
+ async russianVoice(profile){
+  const saved=await this.s.get(profile.key)
   if(saved)return saved
-  const voice=await livePost(this.e,'audio/voices',{type:'prompt',model:'auto',name:'Dialog RU 1',prompt:voicePrompt})
+  const voice=await livePost(this.e,'audio/voices',{type:'prompt',model:'auto',name:profile.name,prompt:profile.prompt})
   if(!voice.id)throw Error('Нет ответа от сервиса голосов')
-  await this.s.put(voiceKey,voice.id)
+  await this.s.put(profile.key,voice.id)
   return voice.id
  }
  async live(d){
-  this.creatingVoice??=this.russianVoice().finally(()=>{this.creatingVoice=null})
-  const id=await this.creatingVoice
-  const session={model:'gpt-live-1.1',audio:{output:{voice:{id}}},instructions:voicePrompt+' '+prompt(d),
-   input:[{type:'message',role:'developer',content:[{type:'input_text',text:'Сразу начни разговор на русском языке. Поздоровайся, представься голосовым ИИ-помощником проекта, спроси, удобно ли говорить, и дождись ответа.'}]}]}
+  const profile=d.voice==='alexander'?alexander:standard
+  this.pendingVoices??=new Map()
+  if(!this.pendingVoices.has(profile.key)){
+   this.pendingVoices.set(profile.key,this.russianVoice(profile).finally(()=>this.pendingVoices.delete(profile.key)))
+  }
+  const id=await this.pendingVoices.get(profile.key)
+  const introduction=profile===alexander?'представься по имени Александр как голосовой ИИ-помощник проекта':'представься голосовым ИИ-помощником проекта'
+  const session={model:'gpt-live-1.1',audio:{output:{voice:{id}}},instructions:profile.prompt+' '+prompt(d)+profile.style,
+   input:[{type:'message',role:'developer',content:[{type:'input_text',text:'Сразу начни разговор на русском языке. Поздоровайся, '+introduction+', спроси, удобно ли говорить, и дождись ответа.'}]}]}
   const answer=await livePost(this.e,'live/sessions',{session,transport:{type:'webrtc',sdp:d.sdp}})
   if(!answer.transport?.sdp)throw Error('Нет ответа GPT-Live')
   return json({sdp:answer.transport.sdp})
@@ -270,5 +280,5 @@ export class Room{
  if(a.result.text){try{Object.assign(a.result,await analyze(this.e,'gpt',a.result.text));await s.put(key,a)}catch{ /* расшифровка доступна и без анализа */ }}
  return json({ok:true})
  }
- async alarm(){let live=false;for(const [k,v] of await this.s.list()){if(k===voiceKey)continue;let age=Date.now()-(v.at||v);if(age>(k.startsWith('c:')?7*86400000:3600000))await this.s.delete(k);else live=true}if(live)await this.s.setAlarm(Date.now()+3600000)}
+ async alarm(){let live=false;for(const [k,v] of await this.s.list()){if(k===standard.key||k===alexander.key)continue;let age=Date.now()-(v.at||v);if(age>(k.startsWith('c:')?7*86400000:3600000))await this.s.delete(k);else live=true}if(live)await this.s.setAlarm(Date.now()+3600000)}
 }
