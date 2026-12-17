@@ -25,11 +25,15 @@ Object.assign(e,{DIALOG_RULE_ID:'1',VOX_CALLER_ID:'1',VOX_ACCOUNT_ID:'1',VOX_API
 assert.equal((await run('/call',{...cfg,requested:false})).status,400)
 let custom,selected,voices=0
 global.fetch=async (u,opts)=>{
- if(u.endsWith('/audio/voices')){voices++;assert.match(JSON.parse(opts.body).prompt,/мужской/);return Response.json({id:JSON.parse(opts.body).name.includes('Alexander')?'voice_alex':'voice_test'})}
+ if(u.endsWith('/audio/voices')){voices++;const {name,prompt}=JSON.parse(opts.body),kat=name.includes('Ekaterina')
+  assert.match(prompt,kat?/женский/i:/мужской/i);return Response.json({id:kat?'voice_kat':name.includes('Alexander')?'voice_alex':'voice_test'})}
  if(u.endsWith('/live/sessions')){
   const {session,transport}=JSON.parse(opts.body)
   assert.equal(session.model,'gpt-live-1.1');const alex=session.instructions.includes('Тебя зовут Александр')
-  assert.equal(session.audio.output.voice.id,alex?'voice_alex':'voice_test')
+  const kat=session.instructions.includes('Тебя зовут Екатерина')
+  assert.equal(session.input[0].content[0].text.includes('Екатерина'),kat)
+  if(alex)assert.match(session.instructions,/бодрее/)
+  assert.equal(session.audio.output.voice.id,kat?'voice_kat':alex?'voice_alex':'voice_test')
   assert.equal(session.input[0].content[0].text.includes('Александр'),alex)
   assert.equal(transport.type,'webrtc')
   return Response.json({transport:{sdp:'answer'}})
@@ -48,11 +52,12 @@ assert.doesNotMatch(failure.error,/баланс|secret123/)
 global.fetch=normalFetch
 for(let i=0;i<2;i++)assert.equal((await (await run('/session',{...cfg,model:'live',sdp:'v=0'})).json()).sdp,'answer')
 assert.equal(voices,1)
-for(const voice of ['alexander','ru','alexander']){
+for(const voice of ['alexander','ekaterina','ru','ekaterina','alexander']){
  const response=await run('/session',{...cfg,model:'live',voice,sdp:'v=0'})
  assert.equal((await response.json()).sdp,'answer')
 }
-assert.equal(voices,2)
+assert.equal(voices,3)
+assert.equal(mem.get('voice:ekaterina-v1'),'voice_kat')
 assert.equal(mem.get('voice:ru-male-v1'),'voice_test')
 assert.equal(mem.get('voice:alexander-v1'),'voice_alex')
 assert.throws(()=>session({...cfg,model:'live'}))
