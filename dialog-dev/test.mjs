@@ -23,14 +23,24 @@ const run=async (p,d)=>worker.fetch(await req(p,d),e)
 assert.equal((await run('/call',cfg)).status,400)
 Object.assign(e,{DIALOG_RULE_ID:'1',VOX_CALLER_ID:'1',VOX_ACCOUNT_ID:'1',VOX_API_KEY:'fake'})
 assert.equal((await run('/call',{...cfg,requested:false})).status,400)
-let custom,selected
+let custom,selected,voices=0
 global.fetch=async (u,opts)=>{
+ if(u.endsWith('/audio/voices')){voices++;assert.match(JSON.parse(opts.body).prompt,/мужской/);return Response.json({id:'voice_test'})}
+ if(u.endsWith('/live/sessions')){
+  const {session,transport}=JSON.parse(opts.body)
+  assert.equal(session.model,'gpt-live-1.1');assert.equal(session.audio.output.voice.id,'voice_test')
+  assert.equal(transport.type,'webrtc')
+  return Response.json({transport:{sdp:'answer'}})
+ }
  if(u.includes('StartScenarios')){custom=JSON.parse(opts.body.get('script_custom_data'));return Response.json({result:1})}
  if(u.includes('client_secrets'))return Response.json({value:'example'})
  if(u.includes('realtime/calls')){selected=JSON.parse(opts.body.get('session')).model;return new Response('v=0')}
  if(u.includes('chat/completions'))return Response.json({choices:[{message:{content:'{"stage":4,"summary":"Отказ"}'}}]})
  throw Error('unmocked network')
 }
+for(let i=0;i<2;i++)assert.equal((await (await run('/session',{...cfg,model:'live',sdp:'v=0'})).json()).sdp,'answer')
+assert.equal(voices,1)
+assert.throws(()=>session({...cfg,model:'live'}))
 for(const [model,expected] of [['mini','gpt-realtime-2.1-mini'],['realtime','gpt-realtime-2.1']]){
  assert.equal((await run('/session',{...cfg,model,sdp:'v=0'})).status,200)
  assert.equal(selected,expected)
