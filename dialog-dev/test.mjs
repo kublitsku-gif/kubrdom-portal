@@ -38,6 +38,12 @@ global.fetch=async (u,opts)=>{
  if(u.includes('chat/completions'))return Response.json({choices:[{message:{content:'{"stage":4,"summary":"Отказ"}'}}]})
  throw Error('unmocked network')
 }
+const normalFetch=global.fetch
+global.fetch=async()=>Response.json({error:{code:'invalid_value',param:'prompt',message:'Invalid prompt sk-secret123'}},{status:400})
+const failure=await (await run('/session',{...cfg,model:'live',sdp:'v=0'})).json()
+assert.match(failure.error,/400.*создание голоса.*invalid_value.*prompt.*Invalid prompt/)
+assert.doesNotMatch(failure.error,/баланс|secret123/)
+global.fetch=normalFetch
 for(let i=0;i<2;i++)assert.equal((await (await run('/session',{...cfg,model:'live',sdp:'v=0'})).json()).sdp,'answer')
 assert.equal(voices,1)
 assert.throws(()=>session({...cfg,model:'live'}))

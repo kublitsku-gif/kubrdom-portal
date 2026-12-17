@@ -156,14 +156,27 @@ const voicePrompt='Взрослый мужской голос, средне-ни
 const voiceKey='voice:ru-male-v1'
 async function livePost(e,path,data){
  const r=await fetch('https://api.openai.com/v1/'+path,{method:'POST',headers:{...auth(e),'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(28000)})
- if(!r.ok)throw Error('Ошибка провайдера '+r.status+' · '+(path==='audio/voices'?'создание голоса':'GPT-Live 1.1')+'. Проверь доступ и баланс OpenAI.')
+ if(!r.ok){
+  const detail=await r.json().catch(()=>null)
+  const info=detail?.error||{}
+  const stage=path==='audio/voices'?'создание голоса':'запуск GPT-Live 1.1'
+  const fields=[info.code,info.param].filter(x=>typeof x==='string'&&/^[a-zA-Z0-9_.[\]-]{1,80}$/.test(x))
+  const hint=info.code==='insufficient_quota'?'Исчерпана квота API.':
+   r.status===400?'OpenAI отклонил параметры запроса.':
+   r.status===401?'OpenAI не принял ключ API.':
+   r.status===403?'Доступ запрещён.':
+   r.status===404?'Ресурс не найден или недоступен.':
+   r.status===429?'Превышен лимит запросов.':'Ошибка OpenAI.'
+  const reason=r.status===400&&typeof info.message==='string'?info.message.replace(/sk-[a-zA-Z0-9_-]+|Bearer\s+\S+|voice_[a-zA-Z0-9_-]{10,}/gi,'***').replace(/\s+/g,' ').slice(0,260):''
+  throw Error(['Ошибка провайдера '+r.status,stage,hint,...fields,reason].filter(Boolean).join(' · '))
+ }
  return r.json()
 }
 export class Room{
  async russianVoice(){
   const saved=await this.s.get(voiceKey)
   if(saved)return saved
-  const voice=await livePost(this.e,'audio/voices',{type:'prompt',model:'auto',name:'Dialog RU 1',prompt:voicePrompt,script_hint:'Добрый день! Это голосовой помощник компании «Ступени». Вы оставляли заявку на ремонт квартиры. Вам удобно сейчас говорить?'})
+  const voice=await livePost(this.e,'audio/voices',{type:'prompt',model:'auto',name:'Dialog RU 1',prompt:voicePrompt})
   if(!voice.id)throw Error('Нет ответа от сервиса голосов')
   await this.s.put(voiceKey,voice.id)
   return voice.id
