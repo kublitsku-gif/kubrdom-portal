@@ -6,7 +6,7 @@ const error=(message,status=400)=>json({error:message},status)
 const providers={gpt:'OPENAI_API_KEY',claude:'CLAUDE_API_KEY',kimi:'KIMI_API_KEY',deepseek:'AI_API_KEY',yandex:'YANDEX_API_KEY'}
 const realtime={mini:'gpt-realtime-2.1-mini',realtime:'gpt-realtime-2.1'}
 const check=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)
-const webDeviceHash=''
+const webDeviceHash='ZhFpObyf7s6ZjDGWBTJ5cSsEz56yvriHVBQE/qrrMfg='
 const siteFiles={}
 function site(path,method){
  const file=siteFiles[path==='/'||path==='/zvonilka'||path==='/zvonilka/'?'/index.html':path]
