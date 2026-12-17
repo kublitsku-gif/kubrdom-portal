@@ -32,7 +32,7 @@ global.fetch=async (u,opts)=>{
   assert.equal(session.model,'gpt-live-1.1');const alex=session.instructions.includes('Тебя зовут Александр')
   const kat=session.instructions.includes('Тебя зовут Екатерина')
   assert.equal(session.input[0].content[0].text.includes('Екатерина'),kat)
-  if(alex)assert.match(session.instructions,/бодрее/)
+  if(alex)assert.match(session.instructions,/по ремонту квартир\. Говори просто и по делу\. Спокойно поясняй технические детали/)
   assert.equal(session.audio.output.voice.id,kat?'voice_kat':alex?'voice_alex':'voice_test')
   assert.equal(session.input[0].content[0].text.includes('Александр'),alex)
   assert.equal(transport.type,'webrtc')
