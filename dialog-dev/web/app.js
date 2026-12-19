@@ -108,7 +108,7 @@ const scenes=[
 ]
 let voiceGeneration=0,active=false,clock,deadline,startedAt=0,muted=false,meter=null
 const yaVoices={sofia:'Софья',vera:'Вера',denis:'Денис'}
-const testModels={live:'GPT-Live 1.1',ya:'Яндекс LiveTTS',mini:'OpenAI 2.1 Mini',realtime:'OpenAI 2.1'}
+const testModels={live:'GPT-Live 1.2',ya:'Яндекс LiveTTS',mini:'OpenAI 2.1 Mini',realtime:'OpenAI 2.1'}
 const yaNotice='Скажи «Алло» первым. Голос передаётся в Яндекс через Cloudflare. Расходуется баланс Yandex Cloud. Для проверки перебиваний лучше использовать наушники.'
 const openNotice='Ты — клиент. ИИ начнёт первым. Голос передаётся OpenAI, расходуются API-кредиты. Звонков и записей в CRM нет.'
 let yaCleanup=null
@@ -376,7 +376,7 @@ async function talk(probe=false){
  }
  await conn.setLocalDescription(await conn.createOffer())
  if(!valid())return
- const r=await api('session',{...options,sdp:conn.localDescription.sdp})
+ const r=await api('session',{...options,...(live?{liveVersion:'1.2'}:{}),sdp:conn.localDescription.sdp})
  if(valid())await conn.setRemoteDescription({type:'answer',sdp:r.sdp})
  }catch(e){if(valid())stopVoice(e.name==='NotReadableError'?'Микрофон не запустился. Проверь доступ к микрофону в Android, закрой другие приложения с записью голоса и повтори проверку.':e.name==='NotAllowedError'?'Разреши доступ к микрофону в настройках сайта.':e.message.includes('429')?'OpenAI вернул 429. Проверь лимит и остаток кредитов организации, которой принадлежит ключ.':e.message)}
 }

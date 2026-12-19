@@ -184,7 +184,7 @@ async function livePost(e,path,data){
  if(!r.ok){
   const detail=await r.json().catch(()=>null)
   const info=detail?.error||{}
-  const stage=path==='audio/voices'?'создание голоса':'запуск GPT-Live 1.1'
+  const stage=path==='audio/voices'?'создание голоса':'запуск '+data.session.model
   const fields=[info.code,info.param].filter(x=>typeof x==='string'&&/^[a-zA-Z0-9_.[\]-]{1,80}$/.test(x))
   const hint=info.code==='insufficient_quota'?'Исчерпана квота API.':
    r.status===400?'OpenAI отклонил параметры запроса.':
@@ -214,7 +214,9 @@ export class Room{
   }
   const id=await this.pendingVoices.get(profile.key)
   const introduction=profile===ekaterina?'представься по имени Екатерина как голосовой ИИ-помощник проекта':profile===alexander?'представься по имени Александр как голосовой ИИ-помощник проекта':'представься голосовым ИИ-помощником проекта'
-  const session={model:'gpt-live-1.1',audio:{output:{voice:{id}}},instructions:profile.prompt+' '+prompt(d)+profile.style,
+  // Older clients use the original version until they explicitly opt in.
+  const model=d.liveVersion==='1.2'?'gpt-live-1.2':'gpt-live-1.1'
+  const session={model,audio:{output:{voice:{id}}},instructions:profile.prompt+' '+prompt(d)+profile.style,
    input:[{type:'message',role:'developer',content:[{type:'input_text',text:'Сразу начни разговор на русском языке. Поздоровайся, '+introduction+', спроси, удобно ли говорить, и дождись ответа.'}]}]}
   const answer=await livePost(this.e,'live/sessions',{session,transport:{type:'webrtc',sdp:d.sdp}})
   if(!answer.transport?.sdp)throw Error('Нет ответа GPT-Live')

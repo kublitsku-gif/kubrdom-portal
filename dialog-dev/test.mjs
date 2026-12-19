@@ -23,13 +23,14 @@ const run=async (p,d)=>worker.fetch(await req(p,d),e)
 assert.equal((await run('/call',cfg)).status,400)
 Object.assign(e,{DIALOG_RULE_ID:'1',VOX_CALLER_ID:'1',VOX_ACCOUNT_ID:'1',VOX_API_KEY:'fake'})
 assert.equal((await run('/call',{...cfg,requested:false})).status,400)
+let expectedLive='gpt-live-1.1'
 let custom,selected,voices=0
 global.fetch=async (u,opts)=>{
  if(u.endsWith('/audio/voices')){voices++;const {name,prompt}=JSON.parse(opts.body),kat=name.includes('Ekaterina')
   assert.match(prompt,kat?/женский/i:/мужской/i);return Response.json({id:kat?'voice_kat':name.includes('Alexander')?'voice_alex':'voice_test'})}
  if(u.endsWith('/live/sessions')){
   const {session,transport}=JSON.parse(opts.body)
-  assert.equal(session.model,'gpt-live-1.1');const alex=session.instructions.includes('Тебя зовут Александр')
+  assert.equal(session.model,expectedLive);const alex=session.instructions.includes('Тебя зовут Александр')
   const kat=session.instructions.includes('Тебя зовут Екатерина')
   assert.equal(session.input[0].content[0].text.includes('Екатерина'),kat)
   if(alex)assert.match(session.instructions,/по ремонту квартир\. Говори просто и по делу\. Спокойно поясняй технические детали/)
@@ -52,8 +53,9 @@ assert.doesNotMatch(failure.error,/баланс|secret123/)
 global.fetch=normalFetch
 for(let i=0;i<2;i++)assert.equal((await (await run('/session',{...cfg,model:'live',sdp:'v=0'})).json()).sdp,'answer')
 assert.equal(voices,1)
+expectedLive='gpt-live-1.2'
 for(const voice of ['alexander','ekaterina','ru','ekaterina','alexander']){
- const response=await run('/session',{...cfg,model:'live',voice,sdp:'v=0'})
+ const response=await run('/session',{...cfg,model:'live',liveVersion:'1.2',voice,sdp:'v=0'})
  assert.equal((await response.json()).sdp,'answer')
 }
 assert.equal(voices,3)
