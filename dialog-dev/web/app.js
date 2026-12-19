@@ -116,8 +116,15 @@ const liveLabel='Екатерина · глубокий бархатистый �
 const alexLabel='Александр · спокойный эксперт по ремонту, тёплый голос с лёгкой улыбкой'
 const standardLabel='Мужской голос · нейтральное русское произношение, спокойный темп'
 const liveNotice='При первом запуске OpenAI создаст и сохранит ИИ-голос по описанию. '+openNotice
-const customNames={ekaterina:'Екатерина',alexander:'Александр',ru:'Мужской'}
-const customLabels={ekaterina:liveLabel,alexander:alexLabel,ru:standardLabel}
+const customNames={
+ ekaterina:'Екатерина',alexander:'Александр',ru:'Мужской',
+ alisaClassic:'Алиса — классическая',alisaBusiness:'Алиса — деловая',alisaLively:'Алиса — живая'
+}
+const customLabels={ekaterina:liveLabel,alexander:alexLabel,ru:standardLabel,
+ alisaClassic:'Алиса — классическая · звонкий голос, чёткая речь и дружелюбная интонация',
+ alisaBusiness:'Алиса — деловая · голос пониже, размеренный темп и уверенная подача',
+ alisaLively:'Алиса — живая · мягкий голос, выразительная интонация и лёгкая улыбка'
+}
 const liveNames={...customNames,...Object.fromEntries(livePresets.map(id=>[id,id[0].toUpperCase()+id.slice(1)]))}
 const currentLive=()=>Object.hasOwn(liveNames,db.liveVoice)?db.liveVoice:'ekaterina'
 const voiceInfo=id=>customLabels[id]||liveNames[id]+' · Встроенный голос OpenAI'

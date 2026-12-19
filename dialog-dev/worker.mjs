@@ -180,6 +180,21 @@ const alexander={
  prompt:'Взрослый мужской голос, на слух 35–40 лет. Родной русский язык, нейтральное московское произношение без иностранного акцента, естественные ударения. Средне-низкий бархатистый тембр, ясная дикция. В голосе преобладает спокойная уверенность опытного специалиста. Тёплая улыбка в приветствии, живой интерес в вопросах. Темп разговорный, с короткими паузами между мыслями. Без напора и дикторской подачи.',
  style:' Тебя зовут Александр. Ты голосовой ИИ-помощник по ремонту квартир. Говори просто и по делу. Спокойно поясняй технические детали. Сначала выслушай клиента, откликнись на конкретную деталь его ответа и задай один уместный вопрос. Дай время ответить. Не дави, не перебивай и не повторяй заученные комплименты. Не выдумывай цены, сроки или личный опыт.'
 }
+function alisa(id,timbre,delivery){
+ return {
+  key:'voice:alisa-'+id+'-v1',name:'Dialog RU '+id+' 1',
+  prompt:'Женский голос. Родной русский язык, современное московское произношение без иностранного акцента. Естественные ударения и мягкие согласные. '+timbre,
+  style:' Тебя зовут Алиса. Представься голосовым ИИ-помощником проекта. Говори о себе в женском роде. '+delivery+' Задавай по одному вопросу и давай время на ответ.',
+  introduction:'представься по имени Алиса как голосовой ИИ-помощник проекта'
+ }
+}
+const customProfiles={
+ ekaterina,alexander,ru:standard,
+ alisaClassic:alisa('classic','Молодой взрослый голос, светлый и звонкий, чуть выше среднего регистра. Чёткая дикция, плавная мелодика, ровный разговорный темп. Приветливая улыбка слышна в начале фразы.','Говори дружелюбно и просто. Слегка выделяй голосом главное слово.'),
+ alisaBusiness:alisa('business','Зрелый, собранный голос в среднем нижнем регистре. Тёплый плотный тембр. Спокойный размеренный ритм, уверенные окончания фраз, отчётливые числа и названия.','Говори вежливо и по делу. Перед суммами и датами делай короткую паузу.'),
+ alisaLively:alisa('lively','Молодой взрослый голос среднего регистра с тёплым мягким тембром. Выразительная смена высоты, лёгкая улыбка, подвижный ритм и короткие естественные паузы. В вопросах слышен живой интерес.','Откликайся на конкретную деталь ответа. Меняй интонацию по смыслу, избегай рекламной подачи.')
+}
+const voiceKeys=new Set(Object.values(customProfiles).map(profile=>profile.key))
 async function livePost(e,path,data){
  const r=await fetch('https://api.openai.com/v1/'+path,{method:'POST',headers:{...auth(e),'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(28000)})
  if(!r.ok){
@@ -217,11 +232,11 @@ export class Room{
  async live(d){
   const modern=d.liveVersion==='1.2'
   const preset=modern&&livePresets.includes(d.voice)
-  if(modern&&!preset&&!['ekaterina','alexander','ru'].includes(d.voice))return error('Выбери голос GPT-Live из списка')
-  const profile=preset?null:d.voice==='ekaterina'?ekaterina:d.voice==='alexander'?alexander:standard
+  if(modern&&!preset&&(typeof d.voice!=='string'||!check(customProfiles,d.voice)))return error('Выбери голос GPT-Live из списка')
+  const profile=preset?null:modern?customProfiles[d.voice]:d.voice==='ekaterina'?ekaterina:d.voice==='alexander'?alexander:standard
   const voice=preset?d.voice:await this.savedVoice(profile)
   const instructions=preset?prompt(d)+' Говори естественно, с нейтральным русским произношением.':profile.prompt+' '+prompt(d)+profile.style
-  const introduction=profile===ekaterina?'представься по имени Екатерина как голосовой ИИ-помощник проекта':profile===alexander?'представься по имени Александр как голосовой ИИ-помощник проекта':'представься голосовым ИИ-помощником проекта'
+  const introduction=profile?.introduction??(profile===ekaterina?'представься по имени Екатерина как голосовой ИИ-помощник проекта':profile===alexander?'представься по имени Александр как голосовой ИИ-помощник проекта':'представься голосовым ИИ-помощником проекта')
   // Older clients use the original version until they explicitly opt in.
   const model=modern?'gpt-live-1.2':'gpt-live-1.1'
   const session={model,audio:{output:{voice}},instructions,
@@ -310,5 +325,5 @@ export class Room{
  if(a.result.text){try{Object.assign(a.result,await analyze(this.e,'gpt',a.result.text));await s.put(key,a)}catch{ /* расшифровка доступна и без анализа */ }}
  return json({ok:true})
  }
- async alarm(){let live=false;for(const [k,v] of await this.s.list()){if(k===standard.key||k===alexander.key||k===ekaterina.key)continue;let age=Date.now()-(v.at||v);if(age>(k.startsWith('c:')?7*86400000:3600000))await this.s.delete(k);else live=true}if(live)await this.s.setAlarm(Date.now()+3600000)}
+ async alarm(){let live=false;for(const [k,v] of await this.s.list()){if(voiceKeys.has(k))continue;let age=Date.now()-(v.at||v);if(age>(k.startsWith('c:')?7*86400000:3600000))await this.s.delete(k);else live=true}if(live)await this.s.setAlarm(Date.now()+3600000)}
 }
