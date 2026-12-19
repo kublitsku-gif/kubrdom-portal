@@ -116,13 +116,24 @@ const liveLabel='Екатерина · глубокий бархатистый �
 const alexLabel='Александр · спокойный эксперт по ремонту, тёплый голос с лёгкой улыбкой'
 const standardLabel='Мужской голос · нейтральное русское произношение, спокойный темп'
 const liveNotice='При первом запуске OpenAI создаст и сохранит ИИ-голос по описанию. '+openNotice
-function voiceSelect(ya,live){if(live)return select('Голос','testVoice',{ekaterina:'Екатерина',alexander:'Александр',ru:'Мужской'},'ekaterina');return select('Голос','testVoice',ya?yaVoices:voices,ya?'sofia':db.voice)}
+const customNames={ekaterina:'Екатерина',alexander:'Александр',ru:'Мужской'}
+const customLabels={ekaterina:liveLabel,alexander:alexLabel,ru:standardLabel}
+const liveNames={...customNames,...Object.fromEntries(livePresets.map(id=>[id,id[0].toUpperCase()+id.slice(1)]))}
+const currentLive=()=>Object.hasOwn(liveNames,db.liveVoice)?db.liveVoice:'ekaterina'
+const voiceInfo=id=>customLabels[id]||liveNames[id]+' · Встроенный голос OpenAI'
+const voiceNotice=id=>livePresets.includes(id)?openNotice:liveNotice
+function voiceSelect(ya,live){
+ if(!live)return select('Голос','testVoice',ya?yaVoices:voices,ya?'sofia':db.voice)
+ const selected=currentLive()
+ const group=(name,ids)=>'<optgroup label="'+name+'">'+ids.map(id=>'<option value="'+id+'"'+(id===selected?' selected':'')+'>'+liveNames[id]+'</option>').join('')+'</optgroup>'
+ return '<label>Голос · '+Object.keys(liveNames).length+'<select id="testVoice">'+group('Свои голоса',Object.keys(customNames))+group('OpenAI · '+livePresets.length,livePresets)+'</select></label>'
+}
 function studio(preferLive=false){
  const mode=preferLive?'live':isRT()?db.model:'mini'
  return '<section id="studio"><div class="hero studioHero">'+wave(false)+'<p>'+esc(db.title)+'</p><h2 id="voiceState" aria-live="polite">Готов к разговору</h2><p id="clock">03:00</p></div>'+
- '<div id="setup">'+select('Сюжет','scene',scenes.map(x=>x[0]),0)+'<p id="hint">'+esc(scenes[0][1])+'</p><div class="row"><div style="flex:1.12;min-width:0">'+select('Модель','testModel',testModels,mode)+'</div><div class="fill" id="voiceBox">'+voiceSelect(false,preferLive)+'</div></div><small id="fullName">'+(preferLive?liveLabel:models[mode])+'</small></div>'+
+ '<div id="setup">'+select('Сюжет','scene',scenes.map(x=>x[0]),0)+'<p id="hint">'+esc(scenes[0][1])+'</p><div class="row"><div style="flex:1.12;min-width:0">'+select('Модель','testModel',testModels,mode)+'</div><div class="fill" id="voiceBox">'+voiceSelect(false,preferLive)+'</div></div><small id="fullName">'+(preferLive?voiceInfo(currentLive()):models[mode])+'</small></div>'+
  '<div id="voiceError" role="alert" hidden></div><div class="actions">'+B('Начать разговор','talk','main','mic')+'<button data-a="mute" hidden>Микрофон вкл.</button></div>'+
- '<small id="terms">'+(preferLive?liveNotice:openNotice)+'</small><div id="probeBox" hidden>'+B('Проверить доступ к Яндексу','yacheck','link wide','check')+'<small id="yaStatus" aria-live="polite"></small></div>'+
+ '<small id="terms">'+(preferLive?voiceNotice(currentLive()):openNotice)+'</small><div id="probeBox" hidden>'+B('Проверить доступ к Яндексу','yacheck','link wide','check')+'<small id="yaStatus" aria-live="polite"></small></div>'+
  B('Проверить микрофон · 5 сек без API','miccheck','wide link','mic')+'<div id="lines" aria-live="polite"></div></section>'
 }
 function rehearsal(){return pageHead('Репетиция звонка')+studio(true)}
@@ -234,13 +245,19 @@ function test(){
 document.addEventListener('change',e=>{
  if(e.target.id==='scene')$('hint').textContent=scenes[+val('scene')][1]
  if(['testModel','testVoice'].includes(e.target.id))$('yaStatus').textContent=''
- if(e.target.id==='testVoice'&&val('testModel')==='live')$('fullName').textContent=({ekaterina:liveLabel,alexander:alexLabel,ru:standardLabel})[val('testVoice')]
+ if(e.target.id==='testVoice'&&val('testModel')==='live'){
+  db.liveVoice=val('testVoice')
+  $('fullName').textContent=voiceInfo(db.liveVoice)
+  $('terms').textContent=voiceNotice(db.liveVoice)
+  $('voiceError').hidden=true
+  save()
+ }
  if(e.target.id==='testModel'){
   const ya=val('testModel')==='ya',live=val('testModel')==='live'
   $('voiceBox').innerHTML=voiceSelect(ya,live)
   $('probeBox').hidden=!ya
-  $('fullName').textContent=live?liveLabel:ya?'Яндекс Realtime · разговорный стиль':models[val('testModel')]
-  $('terms').textContent=live?liveNotice:ya?yaNotice:openNotice
+  $('fullName').textContent=live?voiceInfo(currentLive()):ya?'Яндекс Realtime · разговорный стиль':models[val('testModel')]
+  $('terms').textContent=live?voiceNotice(currentLive()):ya?yaNotice:openNotice
   $('voiceError').hidden=true
  }
 })

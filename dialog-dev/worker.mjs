@@ -7,6 +7,7 @@ const providers={gpt:'OPENAI_API_KEY',claude:'CLAUDE_API_KEY',kimi:'KIMI_API_KEY
 const realtime={mini:'gpt-realtime-2.1-mini',realtime:'gpt-realtime-2.1'}
 const check=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)
 const webDeviceHash='ZhFpObyf7s6ZjDGWBTJ5cSsEz56yvriHVBQE/qrrMfg='
+export const livePresets='aabha alloy ash bailin ballad beacon bossa brise calandria cedar cinder compas coral delta destello echo flitz gleam halo harema hornero juni lino luciernaga marin meridian nader nira noeul nuri orkun pearl quartz ripple sage sandeul senda shida shimmer sillage stone tanyang tempo verse vesper willow yaz yomna'.split(' ')
 const siteFiles={}
 function site(path,method){
  const file=siteFiles[path==='/'||path==='/zvonilka'||path==='/zvonilka/'?'/index.html':path]
@@ -206,17 +207,24 @@ export class Room{
   await this.s.put(profile.key,voice.id)
   return voice.id
  }
- async live(d){
-  const profile=d.voice==='ekaterina'?ekaterina:d.voice==='alexander'?alexander:standard
+ async savedVoice(profile){
   this.pendingVoices??=new Map()
   if(!this.pendingVoices.has(profile.key)){
    this.pendingVoices.set(profile.key,this.russianVoice(profile).finally(()=>this.pendingVoices.delete(profile.key)))
   }
-  const id=await this.pendingVoices.get(profile.key)
+  return {id:await this.pendingVoices.get(profile.key)}
+ }
+ async live(d){
+  const modern=d.liveVersion==='1.2'
+  const preset=modern&&livePresets.includes(d.voice)
+  if(modern&&!preset&&!['ekaterina','alexander','ru'].includes(d.voice))return error('Выбери голос GPT-Live из списка')
+  const profile=preset?null:d.voice==='ekaterina'?ekaterina:d.voice==='alexander'?alexander:standard
+  const voice=preset?d.voice:await this.savedVoice(profile)
+  const instructions=preset?prompt(d)+' Говори естественно, с нейтральным русским произношением.':profile.prompt+' '+prompt(d)+profile.style
   const introduction=profile===ekaterina?'представься по имени Екатерина как голосовой ИИ-помощник проекта':profile===alexander?'представься по имени Александр как голосовой ИИ-помощник проекта':'представься голосовым ИИ-помощником проекта'
   // Older clients use the original version until they explicitly opt in.
-  const model=d.liveVersion==='1.2'?'gpt-live-1.2':'gpt-live-1.1'
-  const session={model,audio:{output:{voice:{id}}},instructions:profile.prompt+' '+prompt(d)+profile.style,
+  const model=modern?'gpt-live-1.2':'gpt-live-1.1'
+  const session={model,audio:{output:{voice}},instructions,
    input:[{type:'message',role:'developer',content:[{type:'input_text',text:'Сразу начни разговор на русском языке. Поздоровайся, '+introduction+', спроси, удобно ли говорить, и дождись ответа.'}]}]}
   const answer=await livePost(this.e,'live/sessions',{session,transport:{type:'webrtc',sdp:d.sdp}})
   if(!answer.transport?.sdp)throw Error('Нет ответа GPT-Live')

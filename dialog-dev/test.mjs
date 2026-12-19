@@ -1,4 +1,4 @@
-import worker,{Room,session,authorized} from './worker.mjs'
+import worker,{Room,session,authorized,livePresets} from './worker.mjs'
 import assert from 'node:assert/strict'
 const alg={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256',modulusLength:2048,publicExponent:new Uint8Array([1,0,1])}
 const pair=await crypto.subtle.generateKey(alg,true,['sign','verify'])
@@ -24,7 +24,7 @@ assert.equal((await run('/call',cfg)).status,400)
 Object.assign(e,{DIALOG_RULE_ID:'1',VOX_CALLER_ID:'1',VOX_ACCOUNT_ID:'1',VOX_API_KEY:'fake'})
 assert.equal((await run('/call',{...cfg,requested:false})).status,400)
 let expectedLive='gpt-live-1.1'
-let custom,selected,voices=0
+let custom,selected,expectedPreset,voices=0
 global.fetch=async (u,opts)=>{
  if(u.endsWith('/audio/voices')){voices++;const {name,prompt}=JSON.parse(opts.body),kat=name.includes('Ekaterina')
   assert.match(prompt,kat?/женский/i:/мужской/i);return Response.json({id:kat?'voice_kat':name.includes('Alexander')?'voice_alex':'voice_test'})}
@@ -34,7 +34,11 @@ global.fetch=async (u,opts)=>{
   const kat=session.instructions.includes('Тебя зовут Екатерина')
   assert.equal(session.input[0].content[0].text.includes('Екатерина'),kat)
   if(alex)assert.match(session.instructions,/по ремонту квартир\. Говори просто и по делу\. Спокойно поясняй технические детали/)
-  assert.equal(session.audio.output.voice.id,kat?'voice_kat':alex?'voice_alex':'voice_test')
+  if(expectedPreset){
+   assert.equal(session.audio.output.voice,expectedPreset)
+   assert(!kat&&!alex)
+   assert.match(session.instructions,/по-русски/)
+  }else assert.equal(session.audio.output.voice.id,kat?'voice_kat':alex?'voice_alex':'voice_test')
   assert.equal(session.input[0].content[0].text.includes('Александр'),alex)
   assert.equal(transport.type,'webrtc')
   return Response.json({transport:{sdp:'answer'}})
@@ -58,7 +62,19 @@ for(const voice of ['alexander','ekaterina','ru','ekaterina','alexander']){
  const response=await run('/session',{...cfg,model:'live',liveVersion:'1.2',voice,sdp:'v=0'})
  assert.equal((await response.json()).sdp,'answer')
 }
+assert.equal(livePresets.length,48)
+assert.equal(new Set(livePresets).size,48)
+for(const voice of livePresets){
+ expectedPreset=voice
+ const response=await run('/session',{...cfg,model:'live',liveVersion:'1.2',voice,sdp:'v=0'})
+ assert.equal((await response.json()).sdp,'answer',voice)
+}
+expectedPreset=undefined
+for(const voice of ['unknown','constructor',{id:'arbitrary'}]){
+ assert.equal((await run('/session',{...cfg,model:'live',liveVersion:'1.2',voice,sdp:'v=0'})).status,400)
+}
 assert.equal(voices,3)
+console.log('PASS all 48 built-in voices + 3 saved profiles')
 assert.equal(mem.get('voice:ekaterina-v1'),'voice_kat')
 assert.equal(mem.get('voice:ru-male-v1'),'voice_test')
 assert.equal(mem.get('voice:alexander-v1'),'voice_alex')

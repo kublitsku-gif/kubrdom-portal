@@ -1,3 +1,4 @@
+import {livePresets} from './worker.mjs'
 import {bundle} from './web-build.mjs'
 import assert from 'node:assert/strict'
 const source=bundle()
@@ -11,6 +12,8 @@ for(const path of ['/','/zvonilka','/ui.css','/device.js','/app.js','/manifest.w
 }
 const client=await (await get('/app.js')).text()
 assert.ok(client.includes("live:'GPT-Live 1.2'"))
+assert.ok(client.includes('const livePresets='+JSON.stringify(livePresets)))
+new Function(client)
 assert.ok(client.includes("liveVersion:'1.2'"))
 for(const path of ['/worker.mjs','/device.sha256','/web-build.mjs'])assert.equal((await get(path)).status,404)
 assert.equal((await app.fetch(new Request('https://example.org/status',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}),{})).status,403)
