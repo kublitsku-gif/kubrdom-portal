@@ -10,7 +10,7 @@ const sha256 = createHash('sha256').update(bundle).digest('hex');
 const packed = gzipSync(bundle);
 const pieces = [packed.subarray(0, 12), packed.subarray(12)];
 
-async function simulate(serve) {
+async function simulate(serve, hostname = '', path = '/admin.js') {
   const message = { setAttribute() {} };
   const calls = [];
   const scripts = [];
@@ -18,7 +18,7 @@ async function simulate(serve) {
   let finished;
   const boot = new Promise(resolve => { finished = resolve; });
   const document = {
-    currentScript: { dataset: { bundle: '/admin.js', parts: String(pieces.length), sha256 } },
+    currentScript: { dataset: { bundle: path, parts: String(pieces.length), sha256 } },
     getElementById: () => ({ firstElementChild: message }),
     createElement: () => ({}),
     head: {
@@ -36,7 +36,7 @@ async function simulate(serve) {
     window: { crypto: webcrypto }, document, crypto: webcrypto, AbortController, Blob,
     DecompressionStream, Response, URL, setTimeout, clearTimeout,
     fetch(url) { calls.push(url); return Promise.resolve(serve(url)); },
-    location: { reload() {} },
+    location: { hostname, reload() {} },
   };
   vm.runInNewContext(bootstrap, context);
   let deadline;
@@ -74,3 +74,15 @@ const attempts = await simulate(url => {
 });
 assert.equal(attempts.filter(url => url.includes('/1.bin')).length, 1);
 assert.ok(attempts.at(-1).endsWith('/0.bin?retry=2'));
+
+const path = '/admin.' + sha256.slice(0, 16) + '.js';
+const mirror = 'https://kubrdom-portal.pages.dev' + path;
+for (const valid of [true, false]) {
+  const calls = await simulate(url => {
+    if (url === path) return new Response(null, { status: 503 });
+    if (url === mirror) return new Response(valid ? bundle : 'truncated');
+    return new Response(pieces[url.endsWith('/0.bin') ? 0 : 1]);
+  }, 'portal.kubrdom.ru', path);
+  assert.deepEqual(calls.slice(0, 2), [path, mirror]);
+  assert.equal(calls.length, valid ? 2 : 4);
+}

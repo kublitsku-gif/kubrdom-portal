@@ -19,7 +19,7 @@
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, timeout);
     try {
-      const response = await fetch(url, { signal: controller.signal, cache: 'force-cache' });
+      const response = await fetch(url, { signal: controller.signal, cache: 'force-cache', credentials: 'same-origin', referrerPolicy: 'no-referrer' });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       // fetch завершается по заголовкам. Таймер нужен до окончания тела ответа.
       return await response.arrayBuffer();
@@ -94,7 +94,15 @@
       try {
         bytes = await verify(await download(entry.bundle, 8000));
       } catch (error) {
-        bytes = await downloadParts();
+        // Same Pages deployment. Only fetch the public, content-addressed
+        // script. Keep authentication, API calls and storage on the portal.
+        if (location.hostname === 'portal.kubrdom.ru' &&
+            entry.bundle === '/admin.' + entry.sha256.slice(0, 16) + '.js') {
+          try {
+            bytes = await verify(await download('https://kubrdom-portal.pages.dev' + entry.bundle, 20000));
+          } catch (mirrorError) { /* Recover from the original host below. */ }
+        }
+        if (!bytes) bytes = await downloadParts();
       }
       if (cache) cache.put('/admin-cached-bundle', new Response(bytes, { headers: { ETag: entry.sha256 } })).catch(function () {});
     }
