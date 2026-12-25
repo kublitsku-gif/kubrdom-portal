@@ -37,27 +37,32 @@
 
   async function downloadParts() {
     const parts = new Array(Number(entry.parts));
-    let next = 0;
+    const pending = Array.from(parts.keys());
     let loaded = 0;
-    let cancelled = false;
-    async function run() {
-      while (!cancelled && next < parts.length) {
-        const part = next++;
-        const url = '/admin-parts/' + entry.sha256.slice(0, 16) + '/' + part + '.bin';
-        for (let attempt = 0; !cancelled; attempt++) {
+    const message = app.firstElementChild;
+    // Retry missing pieces in a new round so one stalled connection cannot
+    // discard the rest of the download. Reduce concurrency on slow links.
+    for (const [attempt, timeout] of [4500, 9000, 15000].entries()) {
+      const queue = pending.splice(0);
+      async function run() {
+        while (queue.length) {
+          const part = queue.shift();
+          const url = '/admin-parts/' + entry.sha256.slice(0, 16) + '/' + part + '.bin';
           try {
-            parts[part] = await download(url, 4500);
-            if (!cancelled) app.firstElementChild.textContent = 'Загрузка портала… ' + Math.round(++loaded * 100 / parts.length) + '%';
-            break;
+            const bytes = await download(url + (attempt ? '?retry=' + attempt : ''), timeout);
+            if (!bytes.byteLength) throw new Error('Empty part');
+            parts[part] = bytes;
+            message.textContent = 'Загрузка портала… ' + Math.round(++loaded * 100 / parts.length) + '%';
           } catch (error) {
-            if (attempt < 2) continue;
-            cancelled = true;
-            throw error;
+            pending.push(part);
           }
         }
       }
+      await Promise.all(Array.from({ length: Math.min([6, 3, 2][attempt], queue.length) }, run));
+      if (!pending.length) break;
+      message.textContent = 'Повторная загрузка… Осталось частей: ' + pending.length;
     }
-    await Promise.all(Array.from({ length: Math.min(6, parts.length) }, run));
+    if (pending.length) throw new Error('Incomplete download');
     const unpacked = new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
     return verify(await new Response(unpacked).arrayBuffer());
   }
@@ -90,8 +95,8 @@
         bytes = await verify(await download(entry.bundle, 8000));
       } catch (error) {
         bytes = await downloadParts();
-        if (cache) cache.put('/admin-cached-bundle', new Response(bytes, { headers: { ETag: entry.sha256 } })).catch(function () {});
       }
+      if (cache) cache.put('/admin-cached-bundle', new Response(bytes, { headers: { ETag: entry.sha256 } })).catch(function () {});
     }
     const src = URL.createObjectURL(new Blob([bytes], { type: 'application/javascript' }));
     try {

@@ -55,7 +55,7 @@ assert.deepEqual(await simulate(() => new Response(bundle)), ['/admin.js']);
 let firstPartRequests = 0;
 const recovered = await simulate(url => {
   if (url === '/admin.js') return new Response(bundle.subarray(0, 5));
-  if (url.endsWith('/0.bin')) {
+  if (url.split('?')[0].endsWith('/0.bin')) {
     if (++firstPartRequests === 1) return new Response(null, { status: 502 });
     return new Response(pieces[0]);
   }
@@ -65,3 +65,12 @@ const recovered = await simulate(url => {
 assert.equal(firstPartRequests, 2);
 assert.ok(recovered.every(url => url === '/admin.js' || url.startsWith('/admin-parts/' + sha256.slice(0, 16) + '/')));
 console.log('Admin boot verifies the complete bundle and retries a failed recovery part');
+
+const attempts = await simulate(url => {
+  if (url === '/admin.js') throw new Error('Disconnected');
+  if (url.endsWith('/1.bin')) return new Response(pieces[1]);
+  if (url.endsWith('/0.bin?retry=2')) return new Response(pieces[0]);
+  return new Response(null, { status: 200 });
+});
+assert.equal(attempts.filter(url => url.includes('/1.bin')).length, 1);
+assert.ok(attempts.at(-1).endsWith('/0.bin?retry=2'));
