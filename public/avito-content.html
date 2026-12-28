@@ -12,10 +12,16 @@ allow.onclick=async()=>{
  const token=localStorage.getItem('admin_token')
  if(!token){loginLink.hidden=false;throw Error('Войдите как владелец и вернитесь в эту вкладку.')}
  statusBox.textContent='Проверяем профиль…'
- const r=await fetch('/api/avito/content-preview',{method:'POST',headers:{'X-Admin-Token':token},redirect:'error',cache:'no-store'})
+ const r=await fetch('/api/avito/content-preview',{method:'POST',body:'{}',headers:{'X-Admin-Token':token},redirect:'error',cache:'no-store'})
  if(r.status===401||r.status===403){loginLink.hidden=false;throw Error('Нужен вход администратора. После входа повторите подтверждение.')}
- if(!r.ok)throw Error(r.status===409?'Профиль не совпал с настройками портала.':'Не удалось получить данные Авито. Проверьте доступ портала к API.')
- const {account,listings}=await r.json()
+ if(!r.ok){
+ const e=await r.json().catch(()=>({}))
+ if(e.step==='token')throw Error('Авито не выдало токен. Проверьте ключи портала.')
+ if(e.step==='read')throw Error('Авито выдало токен. Профиль — '+e.profile+', объявления — '+e.items+'. 0 означает ошибку сети или формата.')
+ throw Error(r.status===409?'Профиль не совпал с настройками портала.':'Ошибка портала '+r.status)
+ }
+ const {account,listings,warning}=await r.json()
+ if(warning&&!confirm(warning+' Продолжить передачу?')){statusBox.textContent=warning;allow.disabled=false;return}
  if(!window.opener||window.opener.closed)throw Error('Заново откройте подключение из Контент-завода.')
  window.opener.postMessage({kind:'avito-export',account,listings},dest)
  statusBox.textContent='Ждём подтверждения сайта…'

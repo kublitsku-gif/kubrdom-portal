@@ -2779,22 +2779,29 @@ export default {
     // Avito: список объявлений (для привязки инструкций, с токеном).
     if (url.pathname === "/api/avito/content-preview" && request.method === "POST") {
       if (!auth.adm || auth.client) return json({success:false},403);
-      try {
-        const token = await avitoToken(env);
-        const headers = { Authorization: "Bearer " + token };
-        const read = async path => {
-          const res = await fetch("https://api.avito.ru/core/v1/" + path, {headers, redirect:"error", signal:AbortSignal.timeout(12000)});
-          if (!res.ok) throw Error();
-          return res.json();
-        };
-        const self = await read("accounts/self");
-        if (!/^\d+$/.test(String(self.id)) || (env.AVITO_USER_ID && String(self.id)!==String(env.AVITO_USER_ID))) return json({success:false},409);
-        const items = await read("items?per_page=50&page=1");
-        const listings = items.resources.map(({id,title,price,status})=>({id,title,price,status}));
-        const out=json({account:{id:String(self.id),name:String(self.name||"Авито").slice(0,90)},listings});
-        out.headers.set("Cache-Control","no-store");
-        return out;
-      } catch { return json({success:false},502); }
+      let token;
+      try { token=await avitoToken(env); }
+      catch { return json({step:"token"},502); }
+      const read = async path => {
+        try {
+          const res = await fetch("https://api.avito.ru/core/v1/" + path, {
+            headers:{ Authorization:"Bearer "+token, Accept:"application/json" },
+            redirect:"manual",signal:AbortSignal.timeout(12000)
+          });
+          return res.ok ? {body:await res.json()} : {status:res.status};
+        } catch {return {status:0};}
+      };
+      const [profile,items]=await Promise.all([read("accounts/self"),read("items?per_page=50&page=1")]);
+      const verified=/^\d+$/.test(String(profile.body?.id));
+      const configured=String(env.AVITO_USER_ID||"");
+      if (verified && configured && String(profile.body.id)!==configured) return json({success:false},409);
+      const available=Array.isArray(items.body?.resources);
+      if (!verified && (!available || !/^\d+$/.test(configured))) return json({step:"read",profile:profile.status||0,items:items.status||0},502);
+      const account={id:verified?String(profile.body.id):configured,name:verified?String(profile.body.name||"Авито").slice(0,90):"КубрДом"};
+      const listings=available?items.body.resources.map(({id,title,price,status})=>({id,title,price,status})):[];
+      const out=json({account,listings,warning:!verified?"Профиль из настроек портала. Имя не подтверждено.":!available?"Профиль подтверждён. Объявления недоступны, код "+(items.status||"сети")+".":""});
+      out.headers.set("Cache-Control","no-store");
+      return out;
     }
     if (url.pathname === "/api/avito/listings" && request.method === "GET") {
       try { return await avitoListings(env); }
