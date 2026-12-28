@@ -1066,7 +1066,7 @@ async function notionUpload(env, request, url) {
 // ─── Avito (нейропродавец) ──────────────────────────────────────────
 // OAuth-токен Avito (client_credentials), кэшируем в изоляте (живёт ~24ч).
 let _avitoTok = null, _avitoExp = 0;
-async function avitoToken(env) {
+export async function avitoToken(env) {
   const now = Date.now();
   if (_avitoTok && now < _avitoExp) return _avitoTok;
   if (!env.AVITO_CLIENT_ID || !env.AVITO_CLIENT_SECRET) throw new Error("Avito не настроен");

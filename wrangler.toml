@@ -1,5 +1,5 @@
 name = "kubrdom-portal-api"
-main = "src/worker.js"
+main = "src/entry.js"
 compatibility_date = "2025-05-01"
 
 # Привязка D1: внутри Worker доступна как env.DB
