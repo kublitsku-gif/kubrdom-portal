@@ -1,0 +1,25 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>КубрДом · Доступ к Авито</title>
+<style>body{background:#f4f5ef;color:#17372b;font:17px/1.5 system-ui;padding:5vw;margin:auto;max-width:510px}main{background:white;border-radius:24px;padding:24px;margin-top:10vh}button,a{display:block;color:white;background:#185744;font:inherit;border:none;border-radius:12px;padding:14px;margin:10px 0;text-align:center;width:100%;box-sizing:border-box}button:disabled{opacity:.48}h1{line-height:1.15}a[hidden]{display:none}</style>
+<main><b>КУБРДОМ / АВИТО</b><h1>Передать объявления в «Контент-завод»?</h1>
+<p>После подтверждения сайт content-zavod-4g2.pages.dev получит имя и номер профиля, а также номера, названия, цены и статусы первых 50 объявлений. Доступ к переписке и ключам не передаётся.</p>
+<p role="status" id="result"></p><a hidden id="login" href="/admin.html" target="_blank" rel="noopener">Войти на портал</a><button id="allow">Подтвердить и передать</button><button onclick="window.close()">Закрыть</button></main>
+<script>
+const dest='https://content-zavod-4g2.pages.dev', statusBox=document.getElementById('result'), allow=document.getElementById('allow'),loginLink=document.getElementById('login')
+if(!window.opener){allow.disabled=true;statusBox.textContent='Откройте эту страницу из раздела Авито в Контент-заводе.'}
+allow.onclick=async()=>{
+ allow.disabled=true
+ try{
+ const token=localStorage.getItem('admin_token')
+ if(!token){loginLink.hidden=false;throw Error('Войдите как владелец и вернитесь в эту вкладку.')}
+ statusBox.textContent='Проверяем профиль…'
+ const r=await fetch('/api/avito/content-preview',{method:'POST',headers:{'X-Admin-Token':token},redirect:'error',cache:'no-store'})
+ if(r.status===401||r.status===403){loginLink.hidden=false;throw Error('Нужен вход администратора. После входа повторите подтверждение.')}
+ if(!r.ok)throw Error(r.status===409?'Профиль не совпал с настройками портала.':'Не удалось получить данные Авито. Проверьте доступ портала к API.')
+ const {account,listings}=await r.json()
+ if(!window.opener||window.opener.closed)throw Error('Заново откройте подключение из Контент-завода.')
+ window.opener.postMessage({kind:'avito-export',account,listings},dest)
+ statusBox.textContent='Ждём подтверждения сайта…'
+ }catch(e){statusBox.textContent=e.message;allow.disabled=false}
+}
+addEventListener('message',e=>{if(e.origin===dest&&e.source===opener&&e.data==='avito-received'){statusBox.textContent='Готово. Вернитесь в Контент-завод.';window.close()}})
+</script></html>

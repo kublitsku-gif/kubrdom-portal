@@ -2777,6 +2777,25 @@ export default {
       catch (err) { console.error("avito import failed"); return json({ success: false, error: "Avito import failed" }, 502); }
     }
     // Avito: список объявлений (для привязки инструкций, с токеном).
+    if (url.pathname === "/api/avito/content-preview" && request.method === "POST") {
+      if (!auth.adm || auth.client) return json({success:false},403);
+      try {
+        const token = await avitoToken(env);
+        const headers = { Authorization: "Bearer " + token };
+        const read = async path => {
+          const res = await fetch("https://api.avito.ru/core/v1/" + path, {headers, redirect:"error", signal:AbortSignal.timeout(12000)});
+          if (!res.ok) throw Error();
+          return res.json();
+        };
+        const self = await read("accounts/self");
+        if (!/^\d+$/.test(String(self.id)) || (env.AVITO_USER_ID && String(self.id)!==String(env.AVITO_USER_ID))) return json({success:false},409);
+        const items = await read("items?per_page=50&page=1");
+        const listings = items.resources.map(({id,title,price,status})=>({id,title,price,status}));
+        const out=json({account:{id:String(self.id),name:String(self.name||"Авито").slice(0,90)},listings});
+        out.headers.set("Cache-Control","no-store");
+        return out;
+      } catch { return json({success:false},502); }
+    }
     if (url.pathname === "/api/avito/listings" && request.method === "GET") {
       try { return await avitoListings(env); }
       catch (err) { return json({ success: false, error: String(err) }, 500); }
