@@ -10,3 +10,9 @@ assert.equal(r.listings.length,1)
 assert(!JSON.stringify(r).includes('private'))
 global.fetch=async()=>new Response(null,{status:403})
 assert.equal((await run()).listings,null)
+global.fetch=async (url,opts)=>{
+ assert.equal(opts.redirect,'manual')
+ if(url.includes('self'))return Response.json({id:42})
+ return url.includes('items/?')?Response.json({resources:[]}):new Response(null,{status:301})
+}
+assert.deepEqual((await run()).listings,[])
