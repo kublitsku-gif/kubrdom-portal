@@ -3,8 +3,8 @@ import { claudeBody, claudeHeaders, claudeText, CLAUDE_SELLER_MODEL, CLAUDE_HAIK
 import { PLAN_IMAGES, PLAN_INSTRUCTION, normPlans, planUrl, planTitles, avitoUploadForm, avitoImageId } from "./plan-images.js";
 import { SITE_ORIGIN, sitemapUrls, htmlToText, knowledgeMessages, withSiteKnowledge, MAX_KNOWLEDGE_CHARS } from "./site-knowledge.js";
 import { upsertSalesCard, salesSetArchived, extractPhone, readableText, salesWebhook, salesTick, salesService, salesDestination, salesClosed, salesSetup } from "./sales-workspace.js";
-import { deliverStupeniNotices } from "./stupeni-notices.js";
-import { issueStupeni, redeemStupeni } from "./stupeni-access.js";
+import { deliverStupeniNotices, openStupeniCard } from "./stupeni-notices.js";
+import { issueStupeni, redeemStupeni, takeWake } from "./stupeni-access.js";
 import { websiteLeadFetch, deliverWebsiteLeads } from "./website-leads.js";
 import { recoverAvito } from "./avito-recovery.js";
 import { missingDraftTarget, prepareMissingDraft, saveDraftDelivery } from "./ai-drafts.js";
@@ -2572,6 +2572,18 @@ export default {
 
     if (url.pathname === "/api/stupeni/redeem" && request.method === "POST") {
       return redeemStupeni(env.DB, request);
+    }
+    if (url.pathname === "/api/stupeni/card" && request.method === "POST") {
+      return openStupeniCard(env,request);
+    }
+    if (url.pathname === "/api/stupeni/wake" && request.method === "POST") {
+      try {
+        if (await takeWake(env.DB,request)) {
+          ctx.waitUntil(deliverStupeniNotices(env).catch(()=>console.error("Stupeni wake failed")));
+          return new Response(null,{status:202});
+        }
+      } catch { /* The scheduled poll will retry. */ }
+      return new Response(null,{status:403});
     }
 
     // Цифра на ярлыке CRM в Доке Мака: сколько диалогов ждут ответа. ДО общей авторизации —

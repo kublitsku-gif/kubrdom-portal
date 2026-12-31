@@ -1,0 +1,30 @@
+*{box-sizing:border-box}
+:root{font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:#12233d;background:white;--blue:#234fe4;--rule:#dfe5ef;--muted:#526279}
+body,p,h1,dl,dd{margin:0}
+main{margin:auto;max-width:530px;padding:0 20px calc(24px + env(safe-area-inset-bottom))}
+header,.brand,.phone-row{display:flex;align-items:center;justify-content:space-between}
+header{padding:17px 0;border-bottom:1px solid var(--rule);gap:8px;flex-wrap:wrap}
+.brand{font-size:19px;letter-spacing:-.6px;font-weight:730;gap:7px}
+.brand svg{color:var(--blue)}
+#number,time,dt,#status{color:var(--muted)}
+#number{font:12px ui-monospace,monospace}
+#status,.test{margin-top:20px}
+.test{background:#fff2d3;color:#704306;font-size:14px;padding:10px 13px;border-radius:10px}
+h1{margin-top:21px;font-size:clamp(23px,6.5vw,30px);font-weight:680;letter-spacing:-.035em;line-height:1.15}
+time{font-size:14px;display:block;margin:7px 0 19px}
+.contact{padding:16px 16px 12px;background:var(--blue);color:white;border-radius:16px}
+#channel,#copied{font-size:14px}
+#copied:empty,.quote p:empty{display:none}
+.phone-row{gap:4px;min-height:46px}
+#phone{font-size:clamp(20px,6.3vw,29px);letter-spacing:-.025em;font-weight:640;overflow-wrap:anywhere;line-height:1.15;text-decoration:none;color:inherit;user-select:text;-webkit-user-select:text}
+button{color:inherit;background:#ffffff24;border:0;border-radius:11px;cursor:pointer;flex-shrink:0;width:44px;height:44px;display:grid;place-items:center}
+button:active{background:#ffffff44}
+:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.quote{padding:22px 0 18px}
+#summary{font-size:17px;font-weight:580}
+#price{font-size:clamp(24px,7vw,32px);font-weight:680;letter-spacing:-.035em;margin-top:2px}
+#extras{font-size:14px;color:var(--muted);margin-top:6px}
+dl>div{display:grid;grid-template-columns:minmax(86px,34%) 1fr;gap:12px;border-top:1px solid var(--rule);padding:12px 0;font-size:15px}
+dd{overflow-wrap:anywhere;font-weight:510}
+@media(max-width:350px){main{padding-inline:14px}.contact{padding-inline:12px}.phone-row{gap:1px}}
+@media(prefers-color-scheme:dark){:root{color:#f4f6fc;background:#101827;--muted:#b4c3da;--rule:#354052}.brand svg{color:#85a8ff}.test{background:#3f3521;color:#ffe0a2}}
