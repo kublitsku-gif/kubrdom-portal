@@ -115,3 +115,8 @@ jobs:
         run: node tools/check-sales-workspace.mjs
         env:
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+
+      - name: Verify Stupeni access without reading or writing leads
+        run: node tools/check-stupeni-workspace.mjs
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}

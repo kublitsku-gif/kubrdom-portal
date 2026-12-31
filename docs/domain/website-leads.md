@@ -21,3 +21,5 @@ Telegram layout now uses `sales-workspace.js`: a pinned topic/card per real lead
 На каждое чтение или сохранение `POST /api/crm/stupeni/grant` после авторизации выдаёт случайный одноразовый код для list либо save на 45 секунд. В D1 хранятся только хеш, операция и срок в `stupeni_grants`. Браузер обращается напрямую к `https://remont-biznes-klass.ru/stupeni-api.php` с X-Stupeni-Grant. Приёмник обменивает код через `POST /api/stupeni/redeem`, без тела заявки. Проверка и погашение выполняются одним DELETE. Токен портала остаётся на портале.
 
 Карточки, заметки, сроки и этапы находятся на REG.RU в отдельной SQLite вне www. Код приёмника и публикация находятся в репозитории remont-biznes-klass. Этапы — new, contact, visit, estimate, won, lost. При конкурентной записи ответ 409 требует обновить список. Проверки — npm test -- stupeni и npm test -- crm-app.
+
+После публикации Worker скрипт `tools/check-stupeni-workspace.mjs` проверяет оба одноразовых разрешения. Чтение погашается на портале без получения списка. Попытка сохранения без идентификатора даёт 422 после авторизации и 403 при повторе. Данные клиентов в CI не запрашиваются.
