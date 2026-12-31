@@ -375,6 +375,21 @@ function panel(pathname) {
 }
 
 {
+  t.section('Отдельная воронка Ступеней')
+  const p=panel('/crm')
+  const before=p.q('JSON.stringify(crmClients)')
+  t.ok('переключатель у администратора',p.run('tCRM()').includes('data-v="stupeni"'))
+  p.ctx.location.search='?pipeline=stupeni'
+  p.run('applyDeepLink()')
+  const view=p.run('page()')
+  t.ok('открыта отдельная воронка',view.includes('id="stupeni-pipeline"') && !view.includes('data-a="crm-add"') && !view.includes('data-a="crm-app-nav" data-v="chats"'))
+  t.ok('заявки КубрДома на месте',p.q('JSON.stringify(crmClients)')===before)
+  p.run('currentUser=users[1]')
+  t.ok('нет доступа по ссылке у сотрудника',!p.run('tCRM()').includes('stupeni-pipeline'))
+  t.ok('общего разрешения CRM или маркетинга недостаточно',!routeAllowed({permissions:['crm','marketing']},'/api/crm/stupeni/grant'))
+}
+
+{
   t.section('Полный портал и ссылка из пуша')
   const p = panel('/admin')
   p.run('tab="crm";crmView="funnel"')

@@ -97,6 +97,7 @@ export function accessFor(auth, state) {
 
 export function routeAllowed(auth, path) {
   if (auth.adm) return true;
+  if (path === '/api/crm/stupeni/grant') return false;
   if (auth.client) return /^\/api\/state\//.test(path) || path === '/api/client/accept-stage';
   const p = auth.permissions || [];
   if (/^\/api\/(ai|avito|push|crm)\//.test(path)) return p.includes('crm') || p.includes('marketing');

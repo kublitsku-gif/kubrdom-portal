@@ -3,6 +3,7 @@ import { claudeBody, claudeHeaders, claudeText, CLAUDE_SELLER_MODEL, CLAUDE_HAIK
 import { PLAN_IMAGES, PLAN_INSTRUCTION, normPlans, planUrl, planTitles, avitoUploadForm, avitoImageId } from "./plan-images.js";
 import { SITE_ORIGIN, sitemapUrls, htmlToText, knowledgeMessages, withSiteKnowledge, MAX_KNOWLEDGE_CHARS } from "./site-knowledge.js";
 import { upsertSalesCard, salesSetArchived, extractPhone, readableText, salesWebhook, salesTick, salesService, salesDestination, salesClosed, salesSetup } from "./sales-workspace.js";
+import { issueStupeni, redeemStupeni } from "./stupeni-access.js";
 import { websiteLeadFetch, deliverWebsiteLeads } from "./website-leads.js";
 import { recoverAvito } from "./avito-recovery.js";
 import { missingDraftTarget, prepareMissingDraft, saveDraftDelivery } from "./ai-drafts.js";
@@ -2564,6 +2565,10 @@ export default {
       catch (err) { return json({ ok: false, error: String(err) }, 200); }   // 200 — чтобы Telegram не ретраил вечно
     }
 
+    if (url.pathname === "/api/stupeni/redeem" && request.method === "POST") {
+      return redeemStupeni(env.DB, request);
+    }
+
     // Цифра на ярлыке CRM в Доке Мака: сколько диалогов ждут ответа. ДО общей авторизации —
     // у ярлыка нет входа в панель; пускаем по ключу, в D1 только его SHA-256 (crm_marks/badge_keys).
     // Отдаём одно число, без имён и текста.
@@ -2729,6 +2734,10 @@ export default {
     }
     // CRM-приложение: объявление, переписать черновик, фото/планировка, архив/спам (с токеном).
     // Пароль телефона для книги контактов CRM (CardDAV): GET — подключён ли, POST — новый, POST {revoke} — отключить.
+    if (url.pathname === "/api/crm/stupeni/grant" && request.method === "POST") {
+      try { return await issueStupeni(env.DB, auth, request); }
+      catch { return json({ok:false},503); }
+    }
     if (url.pathname === "/api/crm/contacts-token" && (request.method === "GET" || request.method === "POST")) {
       try { return await crmContactsToken(env, request, auth); }
       catch (err) { return json({ success: false, error: String(err && err.message || err) }, 500); }

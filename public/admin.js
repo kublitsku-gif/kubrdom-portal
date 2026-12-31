@@ -1,3 +1,4 @@
+import { createStupeniView } from "../src/stupeni-ui.js";
 import { changeClient, event as salesEvent, chatKeys, visibleClient, activeClient, nextAt, mergeClients, BRIEF_FIELDS } from "../src/crm-sales.js";
 import { salesToolbar, matchesSales, salesCard, salesAnalytics } from "../src/crm-sales-ui.js";
 import { createPanelSync } from "../src/panel-sync.js";
@@ -4706,6 +4707,7 @@ function tabContentHtml(){
 }
 
 function render(){
+  if(!currentUser || clientAuthContract || currentUser.mustChangePin)stupeniPanel=null;
   scheduleSave();   // любая мутация состояния через render() → debounced автосейв (с dirty-check)
   // ВАЖНО: render() НИЧЕГО не мутирует. Раньше тут на каждую перерисовку доклеивались
   // «Менеджеры по договорам» в responsible — из-за этого ЛЮБАЯ вкладка (включая забытую
@@ -26138,6 +26140,7 @@ function crmSetClient(cid, patch){
 }
 // Нижняя панель приложения: «Воронка» и «Чаты» вместо ленты вкладок портала.
 function crmAppBarHtml(){
+  if(crmView==="stupeni" && canOpenStupeni())return "";
   var onChats=crmView==="chats"||crmView==="chat", onSum=crmView==="summary";
   var n=crmUnansweredCount();
   function b(v,icon,label,on,badge){
@@ -26336,14 +26339,44 @@ async function salesAction(action,id,el){
  }catch(err){alert(err.message||String(err));if(el){el.disabled=false;if(action==='ai')el.textContent='Повторить подготовку сводки';}}
 }
 
+function canOpenStupeni(){
+  return !!(currentUser && currentUser.roles.includes("admin") && !isViewingAs() && !clientAuthContract);
+}
+let stupeniPanel=null;
+function bindStupeni(){
+  const slot=document.getElementById("stupeni-pipeline");
+  if(!slot || !canOpenStupeni() || crmView!=="stupeni"){stupeniPanel=null;return;}
+  if(!stupeniPanel || stupeniPanel.owner!==currentUser.id){
+    const owner=currentUser.id;
+    const node=createStupeniView(async function(op){
+      if(!canOpenStupeni() || currentUser.id!==owner || crmView!=="stupeni") throw Error("Access");
+      const r=await fetch(API_BASE+"/api/crm/stupeni/grant",{
+        method:"POST",headers:authHeaders({"Content-Type":"text/plain"}),body:op,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10000)
+      });
+      if(!r.ok)throw Error("Session");
+      return (await r.json()).ticket;
+    });
+    stupeniPanel={owner,node};
+  }
+  slot.replaceChildren(stupeniPanel.node);
+}
+function pipelineTabs(){
+  if(!canOpenStupeni())return "";
+  return '<nav aria-label="Воронка продаж" style="margin-bottom:15px;background:#e5edf3;border-radius:13px;display:flex;gap:4px;padding:4px">'+
+    ["kubrdom","stupeni"].map(function(v){
+      const active=(v==="stupeni")===(crmView==="stupeni");
+      return '<button data-a="crm-app-nav" data-v="'+v+'" aria-pressed="'+active+'" style="flex:1;cursor:pointer;padding:11px 4px;font-size:14px;font-weight:700;border:none;border-radius:10px;background:'+(active?'white':'transparent')+';color:'+(active?'#164c49':'#526779')+'">'+(v==="stupeni"?"Ступени":"КубрДом")+'</button>';
+    }).join("")+'</nav>';
+}
 function tCRM(){
+  if(crmView==="stupeni" && canOpenStupeni())return pipelineTabs()+'<div id="stupeni-pipeline"></div>';
   crmEnsureChats();   // подтянуть Avito-диалоги для подсветки/карточек
   if(crmView==="instruction") return tCRMInstruction();
   if(crmView==="client"&&crmOpenId) return tCRMClient(crmOpenId);
   if(crmView==="chats") return tCRMChats();
   if(crmView==="chat"&&crmChatKey) return tCRMChat(crmChatKey);
   if(crmView==="summary") return tCRMSummary();
-  return tCRMFunnel();
+  return pipelineTabs()+tCRMFunnel();
 }
 
 function tCRMFunnel(){
@@ -26934,6 +26967,7 @@ function bindNavDrag(){
 }
 
 function bind(){
+  bindStupeni();
   fabScrollWatch();
   bindSupplySwipe();
   syncBottomBarVar();
@@ -31373,8 +31407,14 @@ function bind(){
       if(cid==="chat") setTimeout(function(){ try{ window.scrollTo(0,document.body.scrollHeight); }catch(e){} },0);
     };}
     else if(a==="crm-app-nav"){el.onclick=()=>{
-      crmView=["chats","summary"].indexOf(el.dataset.v)>=0?el.dataset.v:"funnel"; crmOpenId=null; crmChatKey=null; crmBackView=null; crmSwipeKey=null;
-      if(crmView!=="funnel") crmRefreshChats().then(function(){ if(crmView==="chats"||crmView==="summary")render(); });
+      crmView=el.dataset.v==="stupeni" && canOpenStupeni()?"stupeni":(["chats","summary"].indexOf(el.dataset.v)>=0?el.dataset.v:"funnel");
+      if(isCrmApp()){
+        const url=new URL(location.href);
+        if(crmView==="stupeni")url.searchParams.set("pipeline","stupeni");else url.searchParams.delete("pipeline");
+        history.replaceState(history.state,"",url);
+      }
+      crmOpenId=null; crmChatKey=null; crmBackView=null; crmSwipeKey=null;
+      if(crmView!=="funnel" && crmView!=="stupeni") crmRefreshChats().then(function(){ if(crmView==="chats"||crmView==="summary")render(); });
       render(); try{window.scrollTo(0,0);}catch(e){}
     };}
     else if(a==="crm-chat-open"){el.onclick=()=>{ crmOpenChat(el.dataset.key); };}
@@ -33239,6 +33279,7 @@ function _startLoops(){
 function applyDeepLink(){
   try{
     const qs=new URLSearchParams(location.search||"");
+    if(isCrmApp() && qs.get("pipeline")==="stupeni" && canOpenStupeni()){tab="crm";crmView="stupeni";}
     const h=qs.get("go")||(location.hash||"").replace(/^#/,"");
     if(!h)return;
     const q={};
