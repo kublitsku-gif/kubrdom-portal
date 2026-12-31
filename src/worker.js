@@ -3,6 +3,7 @@ import { claudeBody, claudeHeaders, claudeText, CLAUDE_SELLER_MODEL, CLAUDE_HAIK
 import { PLAN_IMAGES, PLAN_INSTRUCTION, normPlans, planUrl, planTitles, avitoUploadForm, avitoImageId } from "./plan-images.js";
 import { SITE_ORIGIN, sitemapUrls, htmlToText, knowledgeMessages, withSiteKnowledge, MAX_KNOWLEDGE_CHARS } from "./site-knowledge.js";
 import { upsertSalesCard, salesSetArchived, extractPhone, readableText, salesWebhook, salesTick, salesService, salesDestination, salesClosed, salesSetup } from "./sales-workspace.js";
+import { deliverStupeniNotices } from "./stupeni-notices.js";
 import { issueStupeni, redeemStupeni } from "./stupeni-access.js";
 import { websiteLeadFetch, deliverWebsiteLeads } from "./website-leads.js";
 import { recoverAvito } from "./avito-recovery.js";
@@ -2461,7 +2462,11 @@ async function getPrice(url){
 
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === "*/5 * * * *") {
+    const minute = event.cron === "* * * * *";
+    if (minute || event.cron === "*/5 * * * *") {
+      // Keep the old trigger during Cloudflare's schedule transition.
+      ctx.waitUntil(deliverStupeniNotices(env).catch(()=>console.error("Stupeni notice check failed")));
+      if (minute && new Date(event.scheduledTime).getUTCMinutes()%5 !== 0) return;
       ctx.waitUntil((async()=>{await deliverWebsiteLeads(env);await salesTick(env);})().catch(e=>console.error("sales tick",String(e))));
       ctx.waitUntil(crmTick(env).catch(e=>console.error("crm tick",String(e))));
       ctx.waitUntil(recoverAvito(env, { token: avitoToken, loadChats: aiLoadChats, importChat: avitoImportChat }).catch(e=>console.error("avito recovery",String(e))));

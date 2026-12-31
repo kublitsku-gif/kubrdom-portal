@@ -89,12 +89,20 @@ export function createStupeniView(grant) {
     <div class="row"><input type="search" aria-label="Поиск в Ступенях" placeholder="Телефон, ЖК или номер"><button id="all">Все</button></div>
     <div id="status" role="status"></div><div id="cards"></div><button id="more" hidden>Показать ещё</button>`;
   const get = selector=>root.querySelector(selector);
+  // The bot points to an opaque request ID. Never include the customer's number in the URL.
+  const link=new URL(location.href);
+  const leadId=link.searchParams.get('lead');
+  if (link.searchParams.get('pipeline')==='stupeni' && /^[A-F0-9]{12}$/.test(leadId || '')) {
+    get('input').value=leadId;
+    link.searchParams.delete('lead');
+    history.replaceState(history.state,'',link);
+  }
   let rows=[], stage='', limit=20, busy=false, available=false, loaded=false;
   const status=(msg,error=false)=>{get('#status').textContent=msg;get('#status').dataset.error=String(error);};
   function render(message='') {
     const q=get('input').value.trim().toLowerCase();
     const digits=q.replace(/\D/g,'');
-    const filtered=rows.filter(c=>[c.id,c.lead.residence,c.lead.phone,c.lead.purpose,c.note].join(' ').toLowerCase().includes(q) ||
+    const filtered=rows.filter(c=>/^[a-f0-9]{12}$/.test(q) ? c.id.toLowerCase()===q : [c.id,c.lead.residence,c.lead.phone,c.lead.purpose,c.note].join(' ').toLowerCase().includes(q) ||
       (digits.length>=3 && c.lead.phone.includes(digits)));
     get('#stages').innerHTML=Object.entries(stages).map(([k,v])=>`<button data-stage="${k}" aria-pressed="${k===stage}"><b>${filtered.filter(c=>c.stage===k).length}</b>${v}</button>`).join('');
     get('#all').setAttribute('aria-pressed',String(!stage));
